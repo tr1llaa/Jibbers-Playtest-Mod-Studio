@@ -51,7 +51,7 @@ public sealed partial class MenuPlugin {
   var snapshot=IntegrationSnapshot(api);
   var studio=new PlaytestHubBridge.Row("Open Sky Studio","Sky presets, filters, custom panoramas",()=>{
    if(IntegrationGraphicsApi()!=api){browserHint="Graphics provider unavailable";return;}
-   HubCloseForOverlay();IntegrationAction(api,"OpenStudio");
+   IntegrationAction(api,"OpenStudio");
   });
   if(page=="Graphics")return new[]{studio,
    new PlaytestHubBridge.Row("Sky",IntegrationValue(snapshot,"SkyState")),

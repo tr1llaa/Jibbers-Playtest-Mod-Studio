@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 using Object=UnityEngine.Object;
 internal sealed partial class SkyController {
  const float W=1320,H=756;
- static readonly Color Ink=new(.94f,.96f,1,1),Muted=new(.59f,.65f,.76f,1),Accent=new(.59f,.43f,1,1),Cyan=new(.40f,.91f,.96f,1),Panel=new(.048f,.059f,.09f,.985f),Card=new(.084f,.103f,.15f,1),Line=new(.17f,.20f,.28f,1);
+ static readonly Color Ink=new(.95f,.96f,1,1),Muted=new(.62f,.67f,.77f,1),Accent=new(.48f,.32f,.85f,1),Cyan=new(.72f,.64f,1,1),Panel=new(.065f,.082f,.13f,.99f),Card=new(.12f,.15f,.21f,.99f),Line=new(.21f,.25f,.34f,1);
  static readonly string[] Descriptions={"Keep the mountain's original atmosphere.","Violet clouds and a luminous stellar field.","Cool blue clouds drifting through deep space.","A sweeping river of stars.","Rich red and magenta cosmic clouds.","A dark, understated star field.","Green and violet ribbons of light.","A real all-sky star map from NASA.","Bright blue alpine skies and soft clouds.","Golden sunrise glow along the horizon.","Pink twilight with violet upper skies.","Soft grey clouds and a muted winter horizon.","Moonlight and a deep blue night sky.","A green and teal cosmic panorama.","Warm amber nebula against dark space.","Violet clouds and a luminous cosmic horizon."};
  Canvas? studioCanvas; Image? shade; Font? studioFont; Sprite? rounded; Texture2D? roundedTex;
  readonly Dictionary<string,Texture2D> artwork=new(); readonly List<Hit> hits=new();
@@ -33,7 +33,7 @@ internal sealed partial class SkyController {
  Sprite? Round(){
    if(rounded!=null)return rounded;
    roundedTex=Art("rounded");if(roundedTex==null)return null;
-   rounded=Sprite.Create(roundedTex,new Rect(0,0,roundedTex.width,roundedTex.height),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect,new Vector4(12,12,12,12));
+   rounded=Sprite.Create(roundedTex,new Rect(0,0,roundedTex.width,roundedTex.height),new Vector2(.5f,.5f),100,0,SpriteMeshType.FullRect,new Vector4(10,10,10,10));
    return rounded;
  }
  Image Box(Transform parent,string name,float x,float y,float w,float h,Color col,bool round=true){
@@ -61,8 +61,8 @@ internal sealed partial class SkyController {
    var shell=Box(canvas.transform,"Studio border",0,0,W,H,Line);panel=shell.gameObject;
    Box(panel.transform,"Surface",2,2,W-4,H-4,Panel);
    var p=panel.transform;
-   Box(p,"Brand mark",26,25,46,46,Accent);Txt(p,"S",26,25,46,46,30,Color.white,true,TextAnchor.MiddleCenter);
-   Txt(p,"JIBBERS  /  VISUAL STUDIO",86,22,620,20,13,Cyan,true);
+   Box(p,"Brand mark",26,25,46,46,Card);var brand=Picture(p,32,31,34,34);brand.texture=Art("mountain");brand.color=Cyan;
+   Txt(p,"JIBBERS  /  MOD STUDIO",86,22,620,20,13,Cyan,true);
    Txt(p,"Visual Studio",86,42,680,44,34,Ink,true);
    Txt(p,"Curate the atmosphere. Tune your performance.",27,93,850,30,19,Muted);
    Button("F8  /  CLOSE",1160,27,134,44,Card,Close).shared=true;
@@ -95,7 +95,7 @@ internal sealed partial class SkyController {
    Slider("Brightness",548,ref brightnessValue,ref brightnessFill,ref brightnessKnob);
    Button("RESTORE MAP SKY",924,613,228,40,Accent,()=>{cursor=0;Select(0);RefreshTiles();});
    Button("RESET TUNING",1160,613,134,40,Card,()=>{pref.Rotation=0;pref.Brightness=1;rotationTarget=0;brightnessTarget=1;Save();status="Rotation and brightness reset.";});
-   Box(p,"Footer",26,673,1268,58,new Color(.072f,.087f,.13f,1));notice=Txt(p,"",42,680,920,42,16,Muted);
+   Box(p,"Footer",26,673,1268,58,new Color(.09f,.115f,.17f,1));notice=Txt(p,"",42,680,920,42,16,Muted);
    Txt(p,"LOCAL VISUALS  /  NO GAMEPLAY CHANGES",928,680,350,42,12,Cyan,true,TextAnchor.MiddleRight);
    PerformanceUi();FilterUi();layoutW=layoutH=-1;Layout();canvas.SetActive(false);SkyPlugin.L.LogInfo("PLAYTEST_SKY_STUDIO_UI_READY");
  }
@@ -137,12 +137,19 @@ internal sealed partial class SkyController {
    Set(libraryLabel,$"{gallery.Length} SKIES");
    Set(pageLabel,$"PAGE {page+1} OF {PageCount()}");
  }
+ System.Type? overlayBridge;
+ System.Type? OverlayBridge()=>overlayBridge??=AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a=>a.GetName().Name=="JibbersPlaytestDemoPort")?.GetType("PlaytestOverlayBridge",false);
+ bool AcquireOverlay(){
+  var bridge=OverlayBridge();if(bridge==null)return true;
+  return bridge.GetMethod("TryAcquire",new[]{typeof(string),typeof(Action)})?.Invoke(null,new object[]{"F8",(Action)Close}) is true;
+ }
+ void ReleaseOverlay(){try{OverlayBridge()?.GetMethod("Release",new[]{typeof(string)})?.Invoke(null,new object[]{"F8"});}catch(Exception e){SkyPlugin.L.LogWarning("PT_OVERLAY_RELEASE "+e.GetType().Name);}}
  void CaptureCursor(){if(cursorCaptured)return;previousVisible=Cursor.visible;previousLock=Cursor.lockState;cursorCaptured=true;Cursor.lockState=CursorLockMode.None;Cursor.visible=true;}
  void ReleaseCursor(){if(!cursorCaptured)return;cursorCaptured=false;Cursor.lockState=previousLock;Cursor.visible=previousVisible;}
- void Close(){open=false;drag=0;if(tuningDirty){Save();tuningDirty=false;}if(canvas!=null)canvas.SetActive(false);ReleaseCursor();}
- void Open(){
+ void Close(){ReleaseOverlay();open=false;drag=0;if(tuningDirty){Save();tuningDirty=false;}if(canvas!=null)canvas.SetActive(false);ReleaseCursor();}
+ void Open(){if(!AcquireOverlay())return;try{
    Ui();RefreshCustom();foreach(int k in Keys)if(k!=0x77)held[k]=(GetAsyncKeyState(k)&0x8000)!=0;cursor=Math.Clamp(ActiveIndex(),0,Names.Length+custom.Length-1);collection=cursor>=Names.Length?4:0;BuildGallery();page=Math.Max(0,Array.IndexOf(gallery,cursor))/8;
-   rotationTarget=pref.Rotation;brightnessTarget=pref.Brightness;drag=0;mouseDown=(GetAsyncKeyState(1)&0x8000)!=0;CaptureCursor();open=true;canvas!.SetActive(true);Layout();RefreshTiles();Paint();
+   rotationTarget=pref.Rotation;brightnessTarget=pref.Brightness;drag=0;mouseDown=(GetAsyncKeyState(1)&0x8000)!=0;CaptureCursor();open=true;canvas!.SetActive(true);Layout();RefreshTiles();Paint();}catch{Close();throw;}
  }
  bool ReadMouse(out Vector2 pos){
    pos=new Vector2(-100,-100);var hwnd=GetForegroundWindow();if(hwnd==IntPtr.Zero||!GetCursorPos(out var point)||!ScreenToClient(hwnd,ref point)||!GetClientRect(hwnd,out var r)||r.R<=r.L||r.B<=r.T)return false;
@@ -179,7 +186,7 @@ internal sealed partial class SkyController {
      if(toggle){if(open)Close();else Open();return;}
      if(!open)return;if(esc){Close();return;}
      Layout();Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
-     ReadMouse(out mouse);
+     ReadMouse(out mouse);if(!performancePage&&!filterPage&&mouse.x>=26&&mouse.x<878&&mouse.y>=205&&mouse.y<609)try{float wheel=Input.mouseScrollDelta.y;if(float.IsFinite(wheel)&&Math.Abs(wheel)>.001f)ChangePage(wheel>0?-1:1);}catch{}
      bool down=(GetAsyncKeyState(1)&0x8000)!=0;bool click=down&&!mouseDown;mouseDown=down;
      if(click){
        if(filterPage&&new Rect(924,500,370,44).Contains(mouse))drag=3;

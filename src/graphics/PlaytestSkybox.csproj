@@ -5,7 +5,7 @@
 <Reference Include="Il2Cppmscorlib"><HintPath>$(BepInExPath)/interop/Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
 <Reference Include="UnityEngine.CoreModule"><HintPath>$(BepInExPath)/interop/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
 <Reference Include="UnityEngine.UI"><HintPath>$(BepInExPath)/interop/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
-<Reference Include="UnityEngine.UIModule"><HintPath>$(BepInExPath)/interop/UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="UnityEngine.InputLegacyModule"><HintPath>$(BepInExPath)/interop/UnityEngine.InputLegacyModule.dll</HintPath><Private>false</Private></Reference><Reference Include="UnityEngine.UIModule"><HintPath>$(BepInExPath)/interop/UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
 <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(BepInExPath)/interop/UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
 <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(BepInExPath)/interop/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
 <Reference Include="0Harmony"><HintPath>$(BepInExPath)/core/0Harmony.dll</HintPath><Private>false</Private></Reference>

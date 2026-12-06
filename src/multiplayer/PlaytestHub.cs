@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 
 // Optional providers register on the Unity main thread. No dependency on other plugins.
 public static class PlaytestHubBridge {
- public sealed record Row(string Title,string Detail,Action? Activate=null);
+ public sealed record Row(string Title,string Detail,Action? Activate=null){public Action? Decrease{get;init;}}
  static readonly Dictionary<string,Func<IReadOnlyList<Row>>> providers=new(StringComparer.Ordinal);
  public static bool Register(string page,Func<IReadOnlyList<Row>> provider){
   if(page is not ("Chat" or "Graphics" or "Performance" or "Players" or "Diagnostics")||provider==null)return false;
@@ -40,7 +40,7 @@ public sealed partial class MenuPlugin {
  static readonly List<Image> hubTabs=new();
  static PlaytestHubBridge.Row[] hubRows=Array.Empty<PlaytestHubBridge.Row>();
  static Text? hubListTitle,hubPageNumber,hubHelp;
- static Image? hubPrev,hubNext,hubRefresh,hubJoin,hubLeave;
+ static Image? hubPrev,hubNext,hubRefresh,hubJoin,hubLeave,hubScrollTrack,hubScrollThumb; static readonly List<Image> hubMinus=new(),hubPlus=new(),hubActionIcons=new(); static bool hubScrollDrag; const float HubListY=164,HubRowStep=51,HubRowH=46,HubTrackH=454;
  static Image? hubHighlighted;
  static Color hubHighlightBase;
  static readonly int[] HubKeys={0x76,0x1B,0x09,0x26,0x28,0x0D,0x21,0x22,0x25,0x27};
@@ -61,7 +61,7 @@ public sealed partial class MenuPlugin {
  static void HubUnhighlight(){if(hubHighlighted!=null)hubHighlighted.color=hubHighlightBase;hubHighlighted=null;}
  static void HubSelect(string page){
   HubUnhighlight();hubFocus=-1;hubOffset=0;hubPage=page;
-  if(page=="Settings"){ToggleVisualPage(true);return;}
+  hubScrollDrag=false;
   ToggleVisualPage(false);HubPaint();
  }
  static void HubChangePage(int delta){
@@ -71,7 +71,7 @@ public sealed partial class MenuPlugin {
  }
  static IReadOnlyList<PlaytestHubBridge.Row> HubData(string status,Peer[] peers){
   bool busy=mpTask!=null&&!mpTask.IsCompleted;
-  if(hubPage=="Sessions")return mpRooms.Select(r=>new PlaytestHubBridge.Row(r.map_name,r.players+"/"+r.capacity+(r.players>=r.capacity?"  FULL":r.map==portMapHash?(busy?"  CONNECTED / BUSY":"  JOIN"):"  LOAD MAP FIRST"),!busy&&r.players<r.capacity&&r.map==portMapHash?()=>BrowserJoin(r):null)).ToArray();
+  if(hubPage=="Settings")return HubSettings(); if(hubPage=="Sessions")return mpRooms.Select(r=>new PlaytestHubBridge.Row(r.map_name,r.players+"/"+r.capacity+(r.players>=r.capacity?"  FULL":r.map==portMapHash?(busy?"  CONNECTED / BUSY":"  JOIN"):"  LOAD MAP FIRST"),!busy&&r.players<r.capacity&&r.map==portMapHash?()=>BrowserJoin(r):null)).ToArray();
   try{var rows=PlaytestHubBridge.Read(hubPage);if(rows!=null)return rows.Where(r=>r!=null).Take(100).ToArray();var integrated=IntegrationRows(hubPage,peers);if(integrated!=null)return integrated;}
   catch(Exception e){L.LogWarning("PT_HUB_PROVIDER "+hubPage+" "+e.GetType().Name);return new[]{new PlaytestHubBridge.Row("Provider unavailable","Try again later.")};}
   return hubPage switch{
@@ -84,39 +84,75 @@ public sealed partial class MenuPlugin {
   };
  }
  static void HubPaint(){
-  if(visualPage){PaintVisualSettings();return;} if(hubPage=="Settings")hubPage="Sessions";
   string status;Peer[] peers;lock(mpLock){status=mpStatus;peers=mpPeers;}
-  browserTitle!.text="Playtest hub";
-  browserCurrent!.text=HubText(portMapName??"Loading mountain",75);
-  browserStatus!.text=HubText(status,90)+"   /   "+peers.Length+" remote";
-  browserMessage!.text=HubText(browserHint,100);
+  browserTitle!.text=hubPage;
+  browserCurrent!.text="CURRENT MOUNTAIN  /  "+HubText(portMapName??"Loading mountain",55);
+  browserStatus!.text=HubText(status,65)+"  /  "+peers.Length+" remote";
+  browserMessage!.text=HubText(browserHint,120);
   bool sessions=hubPage=="Sessions";
   hubRefresh!.gameObject.SetActive(sessions);hubJoin!.gameObject.SetActive(sessions&&(mpTask==null||mpTask.IsCompleted));hubLeave!.gameObject.SetActive(sessions&&mpTask!=null&&!mpTask.IsCompleted);
-  for(int i=0;i<hubTabs.Count;i++)if(hubTabs[i]!=hubHighlighted)hubTabs[i].color=HubPages[i]==hubPage?BrowserAccent:BrowserCard;
+  for(int i=0;i<hubTabs.Count;i++)if(hubTabs[i]!=hubHighlighted)hubTabs[i].color=HubPages[i]==hubPage?BrowserAccent:HubNav;
   var previousRows=hubRows;var previousOffset=hubOffset;hubRows=HubData(status,peers).ToArray();hubCount=hubRows.Length;int size=browserRows.Count;
   hubOffset=PlaytestHubLayout.ClampOffset(hubOffset,hubCount);
-  if(hubHighlighted!=null){int oldRow=browserRows.FindIndex(r=>r.bg==hubHighlighted);if(oldRow>=0){int oldIndex=previousOffset+oldRow,newIndex=hubOffset+oldRow;if(oldIndex>=previousRows.Length||newIndex>=hubRows.Length||previousRows[oldIndex].Title!=hubRows[newIndex].Title||hubRows[newIndex].Activate==null)HubUnhighlight();}}
-  hubListTitle!.text=hubPage.ToUpperInvariant()+(hubCount==0?"  /  NONE":"");
-  hubPageNumber!.text=hubCount==0?"0 results":(hubOffset+1)+"–"+Math.Min(hubOffset+size,hubCount)+" / "+hubCount;
-  hubPrev!.gameObject.SetActive(hubOffset>0);hubNext!.gameObject.SetActive(hubOffset+size<hubCount);
-  for(int i=0;i<size;i++){
-   var r=browserRows[i];int n=hubOffset+i;r.bg.gameObject.SetActive(n<hubCount);
-   if(n>=hubCount)continue;
-   r.title.text=HubText(hubRows[n].Title,70);r.detail.text=HubText(hubRows[n].Detail,100);
-   if(r.bg!=hubHighlighted)r.bg.color=hubRows[n].Activate!=null?BrowserAccent:BrowserCard;
+  if(hubHighlighted!=null){
+   int slot=browserRows.FindIndex(r=>r.bg==hubHighlighted);
+   if(slot<0)slot=hubMinus.IndexOf(hubHighlighted);
+   if(slot<0)slot=hubPlus.IndexOf(hubHighlighted);
+   if(slot>=0){int oldIndex=previousOffset+slot,newIndex=hubOffset+slot;if(oldIndex>=previousRows.Length||newIndex>=hubRows.Length||previousRows[oldIndex].Title!=hubRows[newIndex].Title||!HubUsable(hubHighlighted))HubUnhighlight();}
   }
-  hubHelp!.text=hubCount==0?(sessions?"Refresh or join your current map.":"No remote players in this session."):"Tab / D-pad: focus    Enter / A: select    Esc / B: back";
+  hubListTitle!.text=hubPage switch{"Sessions"=>"AVAILABLE SESSIONS","Players"=>"COMMUNITY RIDERS","Chat"=>"TEXT CHAT","Graphics"=>"WORLD & SKYBOXES","Performance"=>"RENDERING & BENCHMARK","Settings"=>"OTHER PLAYER SETTINGS",_=>"SYSTEM DIAGNOSTICS"};
+  hubPageNumber!.text=hubCount==0?"No results":(hubOffset+1)+" - "+Math.Min(hubOffset+size,hubCount)+" / "+hubCount;
+  hubPrev!.gameObject.SetActive(hubOffset>0);hubNext!.gameObject.SetActive(hubOffset+size<hubCount);
+  bool scroll=hubCount>size;hubScrollTrack!.gameObject.SetActive(scroll);hubScrollThumb!.gameObject.SetActive(scroll);
+  if(scroll)Position(hubScrollThumb.rectTransform,1186,HubListY+PlaytestHubLayout.ThumbTop(hubOffset,hubCount,HubTrackH),12,PlaytestHubLayout.ThumbHeight(hubCount,HubTrackH));
+  for(int i=0;i<size;i++){
+   var r=browserRows[i];int n=hubOffset+i;bool visible=n<hubCount;bool numeric=visible&&hubRows[n].Decrease!=null;
+   r.bg.gameObject.SetActive(visible);hubMinus[i].gameObject.SetActive(numeric);hubPlus[i].gameObject.SetActive(numeric);hubActionIcons[i].gameObject.SetActive(visible&&!numeric&&hubRows[n].Activate!=null&&hubActionIcons[i].sprite!=null);
+   if(!visible)continue;
+   var row=hubRows[n];r.title.text=HubText(row.Title,70);r.detail.text=HubText(row.Detail,100);
+   Position(r.detail.rectTransform,465,0,numeric?368:row.Activate!=null?425:450,HubRowH);
+   r.detail.color=row.Detail=="ON"?new Color(.43f,.87f,.63f,1):row.Detail=="OFF"?BrowserMuted:row.Activate!=null?HubSoft:BrowserMuted;
+   if(r.bg!=hubHighlighted)r.bg.color=BrowserCard;
+  }
+  hubHelp!.text=hubPage=="Settings"?"Scroll for all options. +/- adjusts values; click ON/OFF to toggle. Saved locally.":hubCount==0?"No active rooms. Refresh or join the current mountain.":"Scroll / drag scrollbar   |   Tab / D-pad: focus   |   Enter / A: select   |   Esc / B: close";
+ }
+ static void HubRowAction(int slot,bool down){
+  int i=hubOffset+slot;if(i<0||i>=hubRows.Length)return;
+  var a=down?hubRows[i].Decrease:hubRows[i].Activate;
+  a?.Invoke();if(browserOpen)HubPaint();
+ }
+ static void HubScroll(int delta){
+  int offset=PlaytestHubLayout.ClampOffset(hubOffset+delta,hubCount);
+  if(offset==hubOffset)return;HubUnhighlight();hubFocus=-1;hubOffset=offset;HubPaint();
+ }
+ static bool HubScrollMouse(bool down,bool click){
+  if(!down){hubScrollDrag=false;return false;}
+  if(hubCount<=browserRows.Count||!BrowserMouse(out var m))return false;
+  if(click&&m.x>=1180&&m.x<=1207&&m.y>=HubListY&&m.y<=HubListY+HubTrackH)hubScrollDrag=true;
+  if(!hubScrollDrag)return false;
+  float h=PlaytestHubLayout.ThumbHeight(hubCount,HubTrackH);
+  int next=PlaytestHubLayout.DragOffset((m.y-HubListY-h*.5f)/Math.Max(1,HubTrackH-h),hubCount);
+  HubScroll(next-hubOffset);return true;
  }
  static bool HubUsable(Image image){
   if(image==null||!image.gameObject.activeInHierarchy)return false;
-  for(int i=0;i<browserRows.Count;i++)if(browserRows[i].bg==image)return hubOffset+i<hubRows.Length&&hubRows[hubOffset+i].Activate!=null;
+  for(int i=0;i<browserRows.Count;i++){int n=hubOffset+i;if(browserRows[i].bg==image)return n<hubRows.Length&&hubRows[n].Activate!=null&&hubRows[n].Decrease==null;if(hubMinus[i]==image)return n<hubRows.Length&&hubRows[n].Decrease!=null;if(hubPlus[i]==image)return n<hubRows.Length&&hubRows[n].Decrease!=null&&hubRows[n].Activate!=null;}
   return true;
  }
  static void HubMoveFocus(int step){
   var buttons=browserButtons.Where(x=>HubUsable(x.bg)).ToArray();if(buttons.Length==0)return;
   int current=Array.FindIndex(buttons,x=>x.bg==hubHighlighted);
   HubUnhighlight();hubFocus=PlaytestHubLayout.MoveFocus(current,buttons.Length,step);
-  hubHighlighted=buttons[hubFocus].bg;hubHighlightBase=hubHighlighted.color;hubHighlighted.color=new Color(.27f,.54f,.65f,1);
+  hubHighlighted=buttons[hubFocus].bg;hubHighlightBase=hubHighlighted.color;hubHighlighted.color=BrowserAccent;
+ }
+ static void HubHover(){
+  if(!BrowserMouse(out var m))return;
+  foreach(var b in browserButtons){
+   if(!b.bg.gameObject.activeInHierarchy||b.bg==hubHighlighted)continue;
+   int nav=hubTabs.IndexOf(b.bg);
+   var baseColor=nav>=0?(HubPages[nav]==hubPage?BrowserAccent:HubNav):hubButtonColors.TryGetValue(b.bg,out var c)?c:BrowserCard;
+   b.bg.color=HubUsable(b.bg)&&b.bounds.Contains(m)?Color.Lerp(baseColor,BrowserInk,.12f):baseColor;
+  }
  }
  static void HubInvoke(Action action){try{action();}catch(Exception e){browserHint="Action failed. See local diagnostics.";L.LogWarning("PT_HUB_ACTION "+e.GetType().Name);}}
  static void HubActivate(){var button=browserButtons.FirstOrDefault(x=>x.bg==hubHighlighted&&HubUsable(x.bg));if(button.action!=null)HubInvoke(button.action);}
@@ -129,7 +165,7 @@ public sealed partial class MenuPlugin {
   if(up||left||(pressed&5)!=0)HubMoveFocus(-1);
   if(enter||(pressed&0x1000)!=0)HubActivate();
   if(pageUp)HubChangePage(-1);if(pageDown)HubChangePage(1);
-  if(hubWheel&&!visualPage)try{if(BrowserMouse(out var mouse)&&mouse.y>=205&&mouse.y<505){float wheel=Input.mouseScrollDelta.y;if(wheel!=0)HubChangePage(wheel>0?-1:1);}}catch{hubWheel=false;}
+  if(hubWheel&&!visualPage)try{if(BrowserMouse(out var mouse)&&mouse.x>=242&&mouse.x<=1207&&mouse.y>=HubListY&&mouse.y<=HubListY+HubTrackH){float wheel=Input.mouseScrollDelta.y;if(float.IsFinite(wheel)&&Math.Abs(wheel)>.001f)HubScroll(wheel>0?-1:1);}}catch{hubWheel=false;}
  }
- static void HubReset(){HubUnhighlight();hubTabs.Clear();hubRows=Array.Empty<PlaytestHubBridge.Row>();hubOffset=hubCount=0;hubFocus=-1;hubForeground=false;}
+ static void HubReset(){HubUnhighlight();hubTabs.Clear();hubMinus.Clear();hubPlus.Clear();hubActionIcons.Clear();hubButtonColors.Clear();hubScrollDrag=false;hubRows=Array.Empty<PlaytestHubBridge.Row>();hubOffset=hubCount=0;hubFocus=-1;hubForeground=false;}
 }
