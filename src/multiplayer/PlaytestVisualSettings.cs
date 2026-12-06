@@ -12,6 +12,7 @@ public sealed partial class MenuPlugin {
   public int mod_size_mb{get;set;}=64;
   public int mod_total_mb{get;set;}=384;
   public bool nameplates{get;set;}=true;
+  public bool auto_reconnect{get;set;}=true;
  }
  static VisualOptions visualOptions=new();
  static string VisualOptionsPath=>Path.Combine(BepInEx.Paths.ConfigPath,"JibbersDemoPort.visual.json");
@@ -50,7 +51,11 @@ public sealed partial class MenuPlugin {
    var mode=on?original:ShadowCastingMode.Off;if(r.shadowCastingMode!=mode)r.shadowCastingMode=mode;
   }
  }
- static GameObject? normalBrowserPage,settingsBrowserPage;
+ static GameObject? normalBrowserPage,settingsBrowserPage,playersBrowserPage;
+ static readonly List<(Image bg,Text name,Text detail)> qualityPlayerRows=new();
+ static bool qualityPlayersPage;
+ static Text? qualityPlayerSummary;
+ static float qualityPlayerNextPaint;
  static readonly List<(Text label,Func<string> read)> visualLabels=new();
  static bool visualPage;
  static void VisualRow(Transform p,string label,int index,Func<string> read,Action down,Action up){
@@ -67,7 +72,8 @@ public sealed partial class MenuPlugin {
   foreach(var t in old)t.SetParent(normalBrowserPage.transform,false);
   settingsBrowserPage=BrowserBox(parent,"Other players settings",0,0,BrowserW,BrowserH,Color.clear).gameObject;
   var p=settingsBrowserPage.transform;
-  Label(p,"Heading","Other players / Community settings",24,18,590,50,29,BrowserInk,TextAnchor.MiddleLeft);
+  Label(p,"Heading","Other players / Settings",24,18,450,50,26,BrowserInk,TextAnchor.MiddleLeft);
+  BrowserButton(p,"PLAYERS",490,24,140,44,()=>ToggleQualityPlayers(true),BrowserAccent);
   BrowserButton(p,"BACK",644,24,132,44,()=>ToggleVisualPage(false));
   void ToggleDetail()=>visualOptions.distance_detail=!visualOptions.distance_detail;
   void ToggleStreaming(){visualOptions.mod_streaming=!visualOptions.mod_streaming;if(visualOptions.mod_streaming)foreach(var raw in peerOutfits.Values){var o=ParseOutfit(raw);if(o!=null)QueueMissingPortMods(o);}}
@@ -82,9 +88,46 @@ public sealed partial class MenuPlugin {
   VisualRow(p,"Mod total limit",7,()=>visualOptions.mod_total_mb+" MB",()=>visualOptions.mod_total_mb=Math.Max(64,visualOptions.mod_total_mb-64),()=>visualOptions.mod_total_mb=Math.Min(1024,visualOptions.mod_total_mb+64));
   VisualRow(p,"Nameplates",8,()=>visualOptions.nameplates?"ON":"OFF",ToggleNames,ToggleNames);
   Label(p,"Note","Detail changes joint update frequency; clothes remain visible. Limits apply to new downloads.",24,537,752,42,14,BrowserMuted,TextAnchor.MiddleLeft);
+  playersBrowserPage=BrowserBox(parent,"Community players",0,0,BrowserW,BrowserH,Color.clear).gameObject;
+  var pp=playersBrowserPage.transform;
+  Label(pp,"Heading","Remote riders",24,18,360,50,29,BrowserInk,TextAnchor.MiddleLeft);
+  BrowserButton(pp,"AUTO REJOIN",470,24,160,44,()=>{visualOptions.auto_reconnect=!visualOptions.auto_reconnect;SaveVisualOptions();qualityPlayerNextPaint=0;},BrowserAccent);
+  qualityPlayerSummary=Label(pp,"Summary","",24,65,752,20,14,BrowserMuted,TextAnchor.MiddleLeft);
+  BrowserButton(pp,"BACK",644,24,132,44,()=>ToggleQualityPlayers(false));
+  for(int i=0;i<7;i++){
+   float y=86+i*63;var bg=BrowserBox(pp,"Player "+i,24,y,752,57,BrowserCard);
+   var name=Label(bg.transform,"Name","",12,0,230,57,19,BrowserInk,TextAnchor.MiddleLeft);
+   var detail=Label(bg.transform,"Status","",250,0,490,57,15,BrowserMuted,TextAnchor.MiddleLeft);
+   qualityPlayerRows.Add((bg,name,detail));
+  }
+  Label(pp,"Note","Cosmetic status is local registry resolution, not a guarantee of visual fidelity.",24,537,752,42,14,BrowserMuted,TextAnchor.MiddleLeft);
   ToggleVisualPage(false);
  }
- static void ToggleVisualPage(bool on){visualPage=on;if(normalBrowserPage!=null)normalBrowserPage.SetActive(!on);if(settingsBrowserPage!=null)settingsBrowserPage.SetActive(on);}
- static void PaintVisualSettings(){foreach(var v in visualLabels)if(v.label!=null)v.label.text=v.read();}
- static void ResetVisualPage(){normalBrowserPage=null;settingsBrowserPage=null;visualLabels.Clear();visualPage=false;}
+ static void ToggleQualityPlayers(bool on){
+  qualityPlayersPage=on;qualityPlayerNextPaint=0;
+  if(settingsBrowserPage!=null)settingsBrowserPage.SetActive(!on);
+  if(playersBrowserPage!=null)playersBrowserPage.SetActive(on);
+ }
+ static void ToggleVisualPage(bool on){
+  visualPage=on;qualityPlayersPage=false;
+  if(normalBrowserPage!=null)normalBrowserPage.SetActive(!on);
+  if(settingsBrowserPage!=null)settingsBrowserPage.SetActive(on);
+  if(playersBrowserPage!=null)playersBrowserPage.SetActive(false);
+ }
+ static void PaintVisualSettings(){
+  if(qualityPlayersPage){
+   if(Time.realtimeSinceStartup<qualityPlayerNextPaint)return;
+   qualityPlayerNextPaint=Time.realtimeSinceStartup+2;
+   Peer[] peers;lock(mpLock)peers=mpPeers;
+   if(qualityPlayerSummary!=null)qualityPlayerSummary.text=peers.Length+" riders with valid poses   |   Auto rejoin: "+(visualOptions.auto_reconnect?"ON":"OFF");
+   for(int i=0;i<qualityPlayerRows.Count;i++){
+    var row=qualityPlayerRows[i];row.bg.gameObject.SetActive(i<peers.Length);
+    if(i>=peers.Length)continue;
+    var peer=peers[i];row.name.text=peer.name;row.detail.text=QualityPlayerStatus(peer);
+   }
+   return;
+  }
+  foreach(var v in visualLabels)if(v.label!=null)v.label.text=v.read();
+ }
+ static void ResetVisualPage(){normalBrowserPage=null;settingsBrowserPage=null;playersBrowserPage=null;qualityPlayerRows.Clear();qualityPlayerSummary=null;qualityPlayerNextPaint=0;visualLabels.Clear();visualPage=false;qualityPlayersPage=false;}
 }
