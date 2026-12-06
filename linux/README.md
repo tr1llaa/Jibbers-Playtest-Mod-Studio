@@ -19,3 +19,9 @@ Commands: `status`, `update --name "Arch Friend"`, `play`, `rollback`, `recover`
 Pinned RSA-3072 PSS signature, SHA256, app/build/channel, bounded HTTPS downloads, exact loader audit, exclusive lock, backups, transaction journal, atomic plugin replacement, rollback and persistent sequence checks. Only the two owned plugin files are updated. No loader or Steam prefix installation, no system changes, no Steam authentication changes. Rollback pauses updates; explicit update resumes. Do not mix Windows and Linux managed updater journals. Close the game completely before updates. A concurrent Steam start cannot be fully excluded.
 
 The launcher itself is not self-updating. This is an experimental existing-install updater, not a fresh installer or native Linux game port. Actual Proton/IL2CPP startup, F7/F8, graphics, mod streaming and multiplayer require a real Arch tester. Synthetic tests do not exercise game runtime.
+
+## Validation (Linux preview)
+- Exact launcher SHA256 0165371b5a0494ea91bef2077c741fec84338c6ede2dc22af4b1614d9aa95fbc; eight synthetic unittest cases passed on Linux (Steam library/build, unsafe paths/hosts, signed manifests/tamper, rollback/replay, failed-write recovery, external file protection, lock, first adoption/config, fresh-install refusal).
+- Real production v0.3.0 sequence 1 RSA-PSS signature verified with Linux OpenSSL.
+- Read-only verification of actual signed release DLL bundle and existing approved Windows Playtest loader profile passed with Python/OpenSSL. No files in the game installation were changed.
+- No Arch/Proton game runtime, actual Linux Steam start, or live Linux multiplayer test yet. The updater uses the existing signed Windows beta plugin files; no new loader payload.
