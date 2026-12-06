@@ -16,38 +16,42 @@ internal sealed partial class SkyController {
  Volume? gradeVolume;VolumeProfile? gradeProfile;
  ColorAdjustments? gradeColor;WhiteBalance? gradeWhite;
  UniversalAdditionalCameraData? gradeCamera;
- bool gradeChangedPost;
+ bool gradeChangedPost,gradeRestorePending;
  Hit? filterTab;
  readonly List<Hit> filterCards=new();
  Text? filterTitle,filterDetail,filterState,filterValue;
  Image? filterFill,filterKnob;
- string FilterState=>filterChoice==0||filterStrength<=.001f?"NATIVE":potatoEnabled||potatoRestorePending?"PAUSED / POTATO":filterFailed?"UNAVAILABLE":gradeVolume!=null?"LIVE":"PENDING";
+ string FilterState=>gradeRestorePending?"RESTORE PENDING":filterChoice==0||filterStrength<=.001f?"NATIVE":preset==JibbersGraphics.GraphicsPreset.Potato||potatoRestorePending?"PAUSED / POTATO":filterFailed?"UNAVAILABLE":gradeVolume!=null?"LIVE":"PENDING";
  void FilterRelease(){
    // Deactivate before delayed destruction, then restore only the camera setting we changed.
    try{if(gradeObject!=null){gradeObject.SetActive(false);Object.Destroy(gradeObject);}}catch(Exception e){SkyPlugin.L.LogWarning("PLAYTEST_FILTER_CLEANUP "+e.Message);}
-   try{if(gradeChangedPost&&gradeCamera!=null&&gradeCamera.renderPostProcessing)gradeCamera.renderPostProcessing=false;}catch(Exception e){SkyPlugin.L.LogWarning("PLAYTEST_FILTER_RESTORE "+e.Message);}
+   try{
+     if(gradeChangedPost&&gradeCamera!=null){if(gradeCamera.renderPostProcessing)gradeCamera.renderPostProcessing=false;if(gradeCamera.renderPostProcessing)throw new InvalidOperationException("Post-processing restore mismatch");}
+     gradeRestorePending=false;
+   }catch(Exception e){if(!gradeRestorePending)SkyPlugin.L.LogWarning("PLAYTEST_FILTER_RESTORE "+e.Message);gradeRestorePending=true;}
    try{if(gradeColor!=null)Object.Destroy(gradeColor);if(gradeWhite!=null)Object.Destroy(gradeWhite);if(gradeProfile!=null)Object.Destroy(gradeProfile);}catch(Exception e){SkyPlugin.L.LogWarning("PLAYTEST_FILTER_CLEANUP "+e.Message);}
-   gradeObject=null;gradeVolume=null;gradeProfile=null;gradeColor=null;gradeWhite=null;gradeCamera=null;gradeChangedPost=false;filterApplied=-1;filterLayer=-1;
+   gradeObject=null;gradeVolume=null;gradeProfile=null;gradeColor=null;gradeWhite=null;if(!gradeRestorePending){gradeCamera=null;gradeChangedPost=false;}filterApplied=-1;filterLayer=-1;
  }
  void FilterSelect(int choice){
    filterChoice=Math.Clamp(choice,0,FilterNames.Length-1);filterFailed=false;filterNext=0;
-   if(filterChoice==0){FilterRelease();status="Native mountain colours restored.";SkyPlugin.L.LogInfo("PLAYTEST_FILTER_RESTORED");return;}
+   if(filterChoice==0){FilterRelease();status=gradeRestorePending?"Filter restoration pending.":"Native mountain colours restored.";if(!gradeRestorePending)SkyPlugin.L.LogInfo("PLAYTEST_FILTER_RESTORED");return;}
    FilterTick();status=FilterNames[filterChoice]+" / "+FilterState+". Local colour grading only.";
  }
  void FilterTick(){
-   if(filterChoice==0||filterStrength<=.001f||potatoEnabled||potatoRestorePending){if(gradeObject!=null||gradeCamera!=null)FilterRelease();return;}
+   if(gradeRestorePending){FilterRelease();if(gradeRestorePending)return;}
+   if(filterChoice==0||filterStrength<=.001f||preset==JibbersGraphics.GraphicsPreset.Potato||potatoRestorePending){if(gradeObject!=null||gradeCamera!=null)FilterRelease();return;}
    if(filterFailed)return;
    try{
      var now=Time.realtimeSinceStartup;
      if(filterApplied==filterChoice&&now<filterNext){if(gradeVolume!=null&&Math.Abs(gradeVolume.weight-filterStrength)>.001f)gradeVolume.weight=filterStrength;return;}
      filterNext=now+.5f;
-     if(GraphicsSettings.currentRenderPipeline?.TryCast<UniversalRenderPipelineAsset>()==null){if(gradeObject!=null)FilterRelease();filterApplied=filterChoice;return;}
+     if(GraphicsSettings.currentRenderPipeline?.TryCast<UniversalRenderPipelineAsset>()==null){if(gradeObject!=null)FilterRelease();filterFailed=true;status="Filters unavailable: non-URP pipeline.";return;}
      var camera=FindCamera();var data=camera!=null?camera.GetComponent<UniversalAdditionalCameraData>():null;
      if(data==null){if(gradeObject!=null)FilterRelease();filterApplied=filterChoice;return;}
      int mask=data.volumeLayerMask.value,layer=0;while(layer<32&&(mask&(1<<layer))==0)layer++;
      if(layer==32){FilterRelease();throw new InvalidOperationException("World camera has no volume layer");}
      if(gradeVolume==null||gradeCamera!=data||filterLayer!=layer){
-       FilterRelease();gradeCamera=data;filterLayer=layer;
+       FilterRelease();if(gradeRestorePending)return;gradeCamera=data;filterLayer=layer;
        gradeObject=new GameObject("Visual Studio local colour grade");gradeObject.SetActive(false);gradeObject.layer=layer;
        gradeVolume=gradeObject.AddComponent<Volume>();gradeVolume.isGlobal=true;gradeVolume.priority=10000;gradeVolume.weight=0;
        gradeProfile=ScriptableObject.CreateInstance(Il2CppInterop.Runtime.Il2CppType.Of<VolumeProfile>()).Cast<VolumeProfile>();gradeProfile.name="Visual Studio runtime profile";
@@ -105,7 +109,7 @@ internal sealed partial class SkyController {
  void PaintFilters(){
    for(int i=0;i<filterCards.Count;i++)filterCards[i].baseColor=i==filterChoice?Mix(Card,Accent,.58f):Card;
    Set(filterTitle,FilterNames[filterChoice]);Set(filterState,FilterState);Set(filterValue,$"{filterStrength*100:0}%");
-   Set(filterDetail,potatoEnabled||potatoRestorePending?"Filters pause while Potato Mode is active.":FilterDescriptions[filterChoice]);
+   Set(filterDetail,preset==JibbersGraphics.GraphicsPreset.Potato||potatoRestorePending?"Filters pause while Potato Mode is active.":FilterDescriptions[filterChoice]);
    if(filterFill!=null)Rect(filterFill.rectTransform,934,363,Math.Max(1,342*filterStrength),8);
    if(filterKnob!=null)Rect(filterKnob.rectTransform,924+342*filterStrength,354,22,26);
    Set(notice,status);

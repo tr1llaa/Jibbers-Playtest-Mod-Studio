@@ -14,7 +14,9 @@ using Object=UnityEngine.Object;
 public sealed class SkyPlugin : BasePlugin {
  internal static ManualLogSource L=null!;
  static SkyController? controller;
- static int frame=-1,environmentId;
+ static int frame=-1,environmentId,mainThreadId;
+ static string lastScene="";
+ internal static SkyController? ApiController=>Environment.CurrentManagedThreadId==mainThreadId?controller:null;
  Harmony? harmony;
  public override void Load(){
    L=Log;
@@ -32,8 +34,11 @@ public sealed class SkyPlugin : BasePlugin {
  }
  static void Tick(EnvironmentManager __instance){
    if(controller==null||__instance==null||!__instance.isActiveAndEnabled||frame==Time.frameCount)return;
-   frame=Time.frameCount;environmentId=__instance.GetInstanceID();
-   controller.PotatoFrame();controller.Update();controller.LateUpdate();
+   mainThreadId=Environment.CurrentManagedThreadId;
+   frame=Time.frameCount;int id=__instance.GetInstanceID();var scene=SceneManager.GetActiveScene();string key=scene.handle+":"+scene.name;
+   if(environmentId!=0&&(environmentId!=id||lastScene!=key))controller.LeaveScene();
+   environmentId=id;lastScene=key;
+   controller.PotatoFrame();controller.Update();controller.LateUpdate();controller.SampleAfterFrame();
  }
  static void Leave(EnvironmentManager __instance){if(__instance!=null&&__instance.GetInstanceID()==environmentId){controller?.LeaveScene();environmentId=0;}}
  public override bool Unload(){harmony?.UnpatchSelf();controller?.LeaveScene();controller=null;return true;}
@@ -119,5 +124,6 @@ internal sealed partial class SkyController {
    }catch(Exception e){Clear();failed=true;status="Custom sky failed; native map sky restored.";SkyPlugin.L.LogWarning("PLAYTEST_SKY_FAILED "+e);if(open){RefreshTiles();Paint();}}
  }
  internal void PotatoFrame(){PotatoTick();FilterTick();}
- internal void LeaveScene(){DisposeFilters();DisposePerformance();Clear();DisposeStudio();wasForeground=false;}
+ internal void SampleAfterFrame()=>SampleFrame();
+ internal void LeaveScene(){DisposeFilters();DisposePerformance();Clear();DisposeStudio();ResetBenchmark();wasForeground=false;}
 }
