@@ -51,10 +51,10 @@ public sealed partial class MenuPlugin {
   BrowserBox(p,"Accent",0,0,BrowserW,4,BrowserAccent);
   HubIcon(p,"mountain",15,18,37,HubSoft);HubTitle(p,"Brand","JIBBERS",59,14,155,36,24);
   Label(p,"Brand detail","MOD STUDIO",60,48,155,20,12,BrowserMuted,TextAnchor.MiddleLeft);
-  string[] icons={"home","users","layers","sun","sliders","settings","check"};
+  string[] icons={"home","users","sun","sliders","settings","check"};
   for(int i=0;i<HubPages.Length;i++)hubTabs.Add(HubNavButton(p,HubPages[i],icons[i],i));
   Label(p,"Runtime","COMMUNITY PLAYTEST",18,650,188,24,13,HubSoft,TextAnchor.MiddleLeft);
-  Label(p,"Build","STAGING / DEVELOPMENT",18,677,190,24,12,BrowserMuted,TextAnchor.MiddleLeft);
+  Label(p,"Build","BETA / 0.3.0",18,677,190,24,12,BrowserMuted,TextAnchor.MiddleLeft);
   Label(p,"Hint","F7  /  Return to riding",18,710,190,24,13,BrowserMuted,TextAnchor.MiddleLeft);
   browserTitle=HubTitle(p,"Title","Sessions",242,14,790,44,30);
   BrowserButton(p,"CLOSE / F7",1065,20,132,42,CloseBrowser);

@@ -38,7 +38,7 @@ internal static class Release
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMinutes(3)); ct=timeout.Token;
         using var http=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=TimeSpan.FromMinutes(3)};
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("JibbersPlaytestModStudio/0.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("JibbersPlaytestModStudio/0.3");
         var uri=new Uri(url);
         for(int i=0;i<5;i++) {
             if(!AllowedHost(uri)) throw new InvalidDataException("Download host is not approved.");
@@ -118,6 +118,27 @@ internal static class Release
             throw new InvalidDataException("Existing loader configuration is disabled or incompatible.");
         return true;
     }
+    internal static Manifest VerifyBundle(string directory,string channel) {
+        var m=Verify(File.ReadAllBytes(Path.Combine(directory,"manifest.json")),
+            File.ReadAllBytes(Path.Combine(directory,"manifest.sig")),channel,PublicKey());
+        foreach(var p in m.Plugins) Check(Path.Combine(directory,Path.GetFileName(p.Key)),p.Value);
+        return m;
+    }
+    internal static async Task VerifyChannel(string channel,CancellationToken ct) {
+        var stage=Path.Combine(Path.GetTempPath(),"JibbersPlaytestVerify-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try {
+            var endpoint=Endpoint(channel);
+            await Download(endpoint+"manifest.json",Path.Combine(stage,"manifest.json"),65536,ct);
+            await Download(endpoint+"manifest.sig",Path.Combine(stage,"manifest.sig"),1024,ct);
+            var m=Verify(File.ReadAllBytes(Path.Combine(stage,"manifest.json")),File.ReadAllBytes(Path.Combine(stage,"manifest.sig")),channel,PublicKey());
+            foreach(var p in m.Plugins) {
+                var name=Path.GetFileName(p.Key);
+                await Download(endpoint+name,Path.Combine(stage,name),100_000_000,ct);
+            }
+            VerifyBundle(stage,channel);
+        } finally {Directory.Delete(stage,true);}
+    }
     internal static async Task Apply(string root,string channel,string playerName,CancellationToken ct) {
         Steam.Validate(root); Steam.Idle();
         if(!PlayerConfig.Exists(root)) PlayerConfig.ValidateName(playerName);
@@ -144,10 +165,10 @@ internal static class Release
             tx.Recover();
             if(File.Exists(Paths.Safe(root,"BepInEx/plugins/JibbersPlaytestCommunity.dll"))) throw new InvalidDataException("Old experimental plugin detected; contact support.");
             if(!ExistingLoader(root,loader,m.AllowBaselineInterop)) {
-                if(!m.AllowFreshBootstrap) throw new InvalidOperationException("Clean loader bootstrap is not approved for this release. Contact the integrator.");
+                if(!m.AllowFreshBootstrap) throw new InvalidOperationException("This beta requires the existing working Playtest beta loader. Fresh installs are not supported yet.");
                 foreach(var p in loader) desired.Add(p.Key,p.Value);
             }
-            tx.Install(m,desired); Steam.Idle(); PlayerConfig.Initialize(root,playerName); tx.ResumeUpdates();
+            if(!m.AllowFreshBootstrap && !File.Exists(Paths.Safe(root,"BepInEx/interop/Assembly-CSharp.dll"))) throw new InvalidOperationException("This beta requires an existing working Playtest mod loader and locally generated interop. Clean install is not supported yet."); tx.Install(m,desired); Steam.Idle(); PlayerConfig.Initialize(root,playerName); tx.ResumeUpdates();
         } finally { Directory.Delete(stage,true); }
     }
 }

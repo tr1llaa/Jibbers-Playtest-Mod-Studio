@@ -40,11 +40,6 @@ public sealed partial class MenuPlugin {
    }));
    return rows;
   }
-  if(page=="Chat"){
-   return new[]{new PlaytestHubBridge.Row("Community chat",!PlaytestChatPlugin.OverlayAvailable?"Disabled / unavailable":ChatConnected?ChatStatus:"Join a community session first"),
-    new PlaytestHubBridge.Row("Fallback chat",PlaytestChatPlugin.OverlayAvailable&&ChatConnected?"Close F7, then press F10":"Available only with opt-in and live session"),
-    new PlaytestHubBridge.Row("Native chat","Independent; native interception is not enabled")};
-  }
   if(page is not ("Graphics" or "Performance"))return null;
   var api=IntegrationGraphicsApi();
   if(api==null)return null; // Original hub explains F8 / unavailable.

@@ -1,8 +1,6 @@
 """Private multiplayer transport prototype. Loopback by default; no public discovery."""
 import asyncio, base64, binascii, hashlib, hmac, json, math, re, secrets, ssl, struct, time
 from outfit_manifest import outfit, cloth_look
-from chat import Chat
-import os
 VERSION=1
 MAX_FRAME=8192
 MAX_RESPONSE=49152
@@ -204,12 +202,10 @@ def validate_sport(raw):
             off+=count*2
     if off!=len(raw):raise ValueError('trailing sport data')
 class Room:
-    def __init__(self,digest=None,token=None,*,allow_anonymous=False,ticket_hashes=None,community_auth=None,enable_chat=None):
+    def __init__(self,digest=None,token=None,*,allow_anonymous=False,ticket_hashes=None,community_auth=None):
         if digest is not None and (not isinstance(digest,str) or not MAP_RE.fullmatch(digest)):raise ValueError('expected SHA256 map hash')
         self.digest=digest;self.token=token or secrets.token_urlsafe(24);self.allow_anonymous=allow_anonymous;self.ticket_hashes=frozenset(ticket_hashes or ())
         self.community_auth=community_auth
-        self.chat=Chat() if (enable_chat if enable_chat is not None else os.getenv('JIBBERS_PLAYTEST_CHAT')=='1') else None
-        self.chat_tokens={}
         if community_auth is not None and allow_anonymous:raise ValueError('community auth requires private mode')
         self.players={};self.rooms={};self.metadata={};self.server=None;self.pending=0;self.asset_pending=0;self.asset_keys={};self.cloth={};self.asset_last={};self.asset_download_last={};self.public_pending={};self.public_players={};self.sport={};self.sport_clients=set();self.sport_last={}
     async def start(self,host='127.0.0.1',port=0,tls=None):
@@ -235,9 +231,6 @@ class Room:
                 if hello.get('version')!=VERSION:raise ValueError('join rejected')
                 await send(writer,self.community_auth.exchange(hello.get('invite')));return
             token=hello.get('token')
-            chat_request=hello.get('type') in ('chat-poll','chat-send')
-            if chat_request:
-                await self.chat_side(hello,writer);return
             # Protected mode remains the default. Open mode is a server-owner
             # decision, not a client-side bypass of an authenticated relay.
             valid_token=isinstance(token,str) and token.isascii() and hmac.compare_digest(token,self.token)
@@ -287,9 +280,6 @@ class Room:
             if self.allow_anonymous or self.community_auth is not None:
                 self.public_players[ip]=self.public_players.get(ip,0)+1;counted_player=True
             if appearance:self.asset_keys[ident]=(digest,secrets.token_hex(24))
-            if self.chat is not None:
-                self.chat.join(digest,ident,name)
-                if appearance:self.chat_tokens[ident]=hashlib.sha256((token or '').encode('ascii')).digest()
             if sport:self.sport_clients.add(ident)
             await send(writer,{'type':'welcome','id':ident,'version':VERSION,'visual':2 if visual else 1,'pipeline':1 if pipeline else 0,'push':int(push),'independent':int(independent),'rigid':int(rigid),'extended_rig':int(extended),**({'sport_mesh':1} if sport else {}),**({'manifest_cache':1} if manifest_cache else {}),**({'appearance':1,'asset_key':self.asset_keys[ident][1]} if appearance else {})})
             def snapshot():
@@ -368,8 +358,6 @@ class Room:
             if push_task is not None:
                 push_task.cancel();await asyncio.gather(push_task,return_exceptions=True)
             if ident:
-                if self.chat is not None:self.chat.leave(ident)
-                self.chat_tokens.pop(ident,None)
                 self.players.pop(ident,None);self.asset_keys.pop(ident,None);self.cloth.pop(ident,None);self.asset_last.pop(ident,None);self.asset_download_last.pop(ident,None);self.sport.pop(ident,None);self.sport_clients.discard(ident);self.sport_last.pop(ident,None)
                 players.pop(ident,None)
             if players is not None and not players:
@@ -383,24 +371,6 @@ class Room:
             self.pending-=1;writer.close()
             try:await writer.wait_closed()
             except Exception:pass
-    async def chat_side(self,hello,writer):
-        if self.chat is None or hello.get('version')!=VERSION:raise ValueError('chat unavailable')
-        ident=hello.get('id');key=hello.get('asset_key')
-        auth=self.asset_keys.get(ident) if isinstance(ident,str) else None
-        if auth is None or not isinstance(key,str) or not key.isascii() or not hmac.compare_digest(key,auth[1]):raise ValueError('chat authorization failed')
-        player=self.rooms.get(auth[0],{}).get(ident)
-        if player is None:raise ValueError('chat session ended')
-        token=hello.get('token')
-        fingerprint=self.chat_tokens.get(ident)
-        if fingerprint is None or not (token is None or isinstance(token,str) and token.isascii()) or not hmac.compare_digest(fingerprint,hashlib.sha256((token or '').encode('ascii')).digest()):raise ValueError('chat authorization failed')
-        valid=isinstance(token,str) and token.isascii() and hmac.compare_digest(token,self.token)
-        if self.ticket_hashes:
-            valid=isinstance(token,str) and bool(re.fullmatch(r'[A-Za-z0-9_-]{43}',token)) and hashlib.sha256(token.encode('ascii')).hexdigest() in self.ticket_hashes
-        if self.community_auth is not None:
-            valid=self.community_auth.permits({'type':'join','token':token,'name':player['name']})
-        elif self.allow_anonymous and token in (None,''):valid=True
-        if not valid:raise ValueError('chat authorization failed')
-        await send(writer,self.chat.request(ident,hello))
     async def asset(self,hello,reader,writer):
         # Short-lived authenticated side connection, independent of pose traffic.
         if self.asset_pending>=MAX_ASSET_CONNECTIONS:raise ValueError('asset busy')

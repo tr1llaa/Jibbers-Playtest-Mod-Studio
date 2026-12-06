@@ -7,7 +7,7 @@ public static class PlaytestHubBridge {
  public sealed record Row(string Title,string Detail,Action? Activate=null){public Action? Decrease{get;init;}}
  static readonly Dictionary<string,Func<IReadOnlyList<Row>>> providers=new(StringComparer.Ordinal);
  public static bool Register(string page,Func<IReadOnlyList<Row>> provider){
-  if(page is not ("Chat" or "Graphics" or "Performance" or "Players" or "Diagnostics")||provider==null)return false;
+  if(page is not ("Graphics" or "Performance" or "Players" or "Diagnostics")||provider==null)return false;
   providers[page]=provider;return true;
  }
  public static void Unregister(string page,Func<IReadOnlyList<Row>> provider){
@@ -32,7 +32,7 @@ public static class PlaytestHubBridge {
 public sealed partial class MenuPlugin {
  internal static bool HubIsOpen=>browserOpen;
  internal static void HubCloseForOverlay(){if(browserOpen)CloseBrowser();}
- static readonly string[] HubPages={"Sessions","Players","Chat","Graphics","Performance","Settings","Diagnostics"};
+ static readonly string[] HubPages={"Sessions","Players","Graphics","Performance","Settings","Diagnostics"};
  static string hubPage="Sessions";
  static int hubOffset,hubCount,hubFocus=-1;
  static bool hubForeground,hubWheel=true;
@@ -76,10 +76,9 @@ public sealed partial class MenuPlugin {
   catch(Exception e){L.LogWarning("PT_HUB_PROVIDER "+hubPage+" "+e.GetType().Name);return new[]{new PlaytestHubBridge.Row("Provider unavailable","Try again later.")};}
   return hubPage switch{
    "Players"=>peers.Select(x=>new PlaytestHubBridge.Row(x.name,"In session")).ToArray(),
-   "Chat"=>new[]{new PlaytestHubBridge.Row("Community chat","Awaiting chat integration"),new PlaytestHubBridge.Row("Native chat","Remains independent of this hub")},
    "Graphics"=>new[]{new PlaytestHubBridge.Row("Sky Studio","Close hub; press F8"),new PlaytestHubBridge.Row("Graphics bridge","Awaiting integration")},
    "Performance"=>new[]{new PlaytestHubBridge.Row("Other-player detail","Use Settings"),new PlaytestHubBridge.Row("Potato Mode / filters","Close hub; press F8")},
-   "Diagnostics"=>new[]{new PlaytestHubBridge.Row("Connection",status),new PlaytestHubBridge.Row("Map",portMapName??"Loading"),new PlaytestHubBridge.Row("Remote players",peers.Length.ToString()),new PlaytestHubBridge.Row("Resolution",Screen.width+" x "+Screen.height),new PlaytestHubBridge.Row("Client baseline","0.2.3")},
+   "Diagnostics"=>new[]{new PlaytestHubBridge.Row("Connection",status),new PlaytestHubBridge.Row("Map",portMapName??"Loading"),new PlaytestHubBridge.Row("Remote players",peers.Length.ToString()),new PlaytestHubBridge.Row("Resolution",Screen.width+" x "+Screen.height),new PlaytestHubBridge.Row("Client version","0.3.0")},
    _=>Array.Empty<PlaytestHubBridge.Row>()
   };
  }
@@ -100,7 +99,7 @@ public sealed partial class MenuPlugin {
    if(slot<0)slot=hubPlus.IndexOf(hubHighlighted);
    if(slot>=0){int oldIndex=previousOffset+slot,newIndex=hubOffset+slot;if(oldIndex>=previousRows.Length||newIndex>=hubRows.Length||previousRows[oldIndex].Title!=hubRows[newIndex].Title||!HubUsable(hubHighlighted))HubUnhighlight();}
   }
-  hubListTitle!.text=hubPage switch{"Sessions"=>"AVAILABLE SESSIONS","Players"=>"COMMUNITY RIDERS","Chat"=>"TEXT CHAT","Graphics"=>"WORLD & SKYBOXES","Performance"=>"RENDERING & BENCHMARK","Settings"=>"OTHER PLAYER SETTINGS",_=>"SYSTEM DIAGNOSTICS"};
+  hubListTitle!.text=hubPage switch{"Sessions"=>"AVAILABLE SESSIONS","Players"=>"COMMUNITY RIDERS","Graphics"=>"WORLD & SKYBOXES","Performance"=>"RENDERING & BENCHMARK","Settings"=>"OTHER PLAYER SETTINGS",_=>"SYSTEM DIAGNOSTICS"};
   hubPageNumber!.text=hubCount==0?"No results":(hubOffset+1)+" - "+Math.Min(hubOffset+size,hubCount)+" / "+hubCount;
   hubPrev!.gameObject.SetActive(hubOffset>0);hubNext!.gameObject.SetActive(hubOffset+size<hubCount);
   bool scroll=hubCount>size;hubScrollTrack!.gameObject.SetActive(scroll);hubScrollThumb!.gameObject.SetActive(scroll);

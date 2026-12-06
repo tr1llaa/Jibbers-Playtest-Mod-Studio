@@ -7,7 +7,7 @@ internal static class Program
 {
     [STAThread] static int Main(string[] args) {
         if(args.Length==1 && args[0]=="--probe") { try { _=Release.PublicKey(); _=Steam.Detect().ToArray(); return 0; } catch { return 1; } }
-        ApplicationConfiguration.Initialize();
+        if(args.Length==3 && args[0]=="--verify-bundle"){try{Release.VerifyBundle(args[1],args[2]);return 0;}catch{return 2;}} if(args.Length==2 && args[0]=="--verify-channel"){try{Release.VerifyChannel(args[1],CancellationToken.None).GetAwaiter().GetResult();return 0;}catch{return 2;}} ApplicationConfiguration.Initialize();
         if(args.Length==2 && args[0]=="--preview") { using var form=new LauncherForm(); form.Preview(args[1]); return 0; }
         Application.Run(new LauncherForm()); return 0;
     }
@@ -22,7 +22,7 @@ internal sealed partial class LauncherForm : Form
     readonly List<Button> buttons=new();
     bool busy, previewMode;
     internal LauncherForm() {
-        Text="Jibbers Playtest Mod Studio • Launcher 0.1.0";
+        Text="Jibbers Playtest Mod Studio • Launcher 0.3.0";
         AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen;
         ClientSize=new(1120,665); MinimumSize=new(1050,650); MaximizeBox=true;
         BackColor=StudioTheme.C(5,15,25); ForeColor=StudioTheme.Ink; Font=new("Segoe UI",11);
@@ -30,7 +30,7 @@ internal sealed partial class LauncherForm : Form
         game.BorderStyle=BorderStyle.None;game.Dock=DockStyle.None;game.AccessibleName="Steam installation path";
         player.BorderStyle=BorderStyle.None;player.Dock=DockStyle.None;player.AccessibleName="New player name";
         channel.Dock=DockStyle.None;channel.AccessibleName="Release channel";
-        channel.Items.AddRange(new object[]{"stable","beta"}); channel.SelectedIndex=0;
+        channel.Items.AddRange(new object[]{"beta","stable"}); channel.SelectedIndex=0;
         pathField=new StudioField(game);channelField=new StudioField(channel);playerField=new StudioField(player);
         Place(pathField,300,136,640,43);Place(channelField,300,190,775,43);Place(playerField,300,244,775,43);
         var browse=new StudioButton("Browse","folder");browse.AccessibleName="Browse Steam installation";
@@ -98,7 +98,7 @@ internal sealed partial class LauncherForm : Form
         try {
             var root=Root();
             var j=Installed(root);
-            var version=j==null?"Not managed by this launcher (existing beta may be installed)":j.Version+" ("+j.Channel+")";
+            var version=j==null?"Existing beta: click Install / update to enable auto-updates":j.Version+" ("+j.Channel+")";
             if(Transactions.UpdatesPaused(root))version+=" • Auto-update paused until explicit update.";
             player.ReadOnly=PlayerConfig.Exists(root);
             if(player.ReadOnly)player.Text="Existing name preserved"; else if(player.Text=="Existing name preserved")player.Text="Friend";
@@ -114,7 +114,7 @@ internal sealed partial class LauncherForm : Form
         using var d=new SaveFileDialog{FileName="JibbersPlaytest-diagnostics.json",Filter="JSON|*.json"};
         if(d.ShowDialog()!=DialogResult.OK)return Task.CompletedTask;
         var root=Root();
-        var data=new {launcher="0.1.0",appId=Steam.AppId,build=Steam.BuildId,channel=channel.Text,
+        var data=new {launcher="0.3.0",appId=Steam.AppId,build=Steam.BuildId,channel=channel.Text,
             loader=Release.Anchors.ToDictionary(a=>a,a=>File.Exists(Paths.Safe(root,a))),
             plugins=new[]{"BepInEx/plugins/JibbersPlaytestDemoPort.dll","BepInEx/plugins/JibbersPlaytestSkybox.dll"}.ToDictionary(a=>a,a=>File.Exists(Paths.Safe(root,a))?Paths.Hash(Paths.Safe(root,a)):null),
             interop=File.Exists(Paths.Safe(root,"BepInEx/interop/Assembly-CSharp.dll")),
