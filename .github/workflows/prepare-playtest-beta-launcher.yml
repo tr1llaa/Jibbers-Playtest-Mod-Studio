@@ -1,0 +1,52 @@
+name: Build Playtest v0.3.0 beta launcher
+on:
+  push:
+    branches: ['release/playtest-v0.3.0-no-chat']
+    paths: ['.github/workflows/prepare-playtest-beta-launcher.yml']
+permissions:
+  contents: write
+concurrency:
+  group: playtest-v030-beta-launcher
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build compressed self-contained launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./release/Build-Launcher.ps1
+          if ($LASTEXITCODE) { throw 'Launcher build failed' }
+      - name: Verify signed draft bundle and upload launcher only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = $env:GITHUB_REPOSITORY
+          $expected = '458d861f448b35d70c9726167fa1b7f467378ea7'
+          $release = gh release view beta --repo $repo --json isDraft,targetCommitish,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$release.isDraft -or $release.targetCommitish -ne $expected) { throw 'Expected release draft not found' }
+          if ($release.assets.name -contains 'JibbersPlaytestModStudio.exe') { Write-Output 'Launcher already uploaded; no changes'; exit 0 }
+          $bundle = Join-Path $env:RUNNER_TEMP 'signed-playtest-beta'
+          New-Item -ItemType Directory -Path $bundle | Out-Null
+          gh release download beta --repo $repo --dir $bundle --pattern manifest.json --pattern manifest.sig --pattern JibbersPlaytestDemoPort.dll --pattern JibbersPlaytestSkybox.dll
+          if ($LASTEXITCODE) { throw 'Could not retrieve draft assets' }
+          $exe = (Resolve-Path launcher/bin/publish/JibbersPlaytestModStudio.exe).Path
+          $verify = Start-Process -FilePath $exe -ArgumentList @('--verify-bundle',('"' + $bundle + '"'),'beta') -PassThru -Wait
+          if ($verify.ExitCode) { throw 'Signed bundle verification failed' }
+          Write-Output ('VERIFIED_LAUNCHER_SHA256=' + (Get-FileHash -Algorithm SHA256 $exe).Hash)
+          $release = gh release view beta --repo $repo --json isDraft,targetCommitish,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$release.isDraft -or $release.targetCommitish -ne $expected) { throw 'Draft changed during verification' }
+          if ($release.assets.name -contains 'JibbersPlaytestModStudio.exe') { Write-Output 'Launcher already uploaded; no changes'; exit 0 }
+          gh release upload beta $exe --repo $repo
+          if ($LASTEXITCODE) { throw 'Upload failed; check for competing local upload' }
+          Write-Output 'CI launcher uploaded to draft; publication not performed'
