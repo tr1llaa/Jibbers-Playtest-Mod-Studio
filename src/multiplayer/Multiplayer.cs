@@ -49,7 +49,7 @@ public sealed partial class MenuPlugin {
    public float[] rotation{get;set;}=Array.Empty<float>();
    public long? seq{get;set;} public long? tick{get;set;} public string? equipment{get;set;} public string? equipment2{get;set;} public string? garments{get;set;} public string? cloth{get;set;} public string? sport{get;set;} public string? rigid{get;set;} public string? native_outfit{get;set;} public string? native_cloth{get;set;} public string? rig{get;set;} public string? rig2{get;set;} public string? parts{get;set;} public string? look{get;set;}
  }
- static bool ValidPose(Pose? p)=>p!=null&&p.position!=null&&p.rotation!=null&&p.position.Length==3&&p.rotation.Length==4&&p.position.All(x=>float.IsFinite(x)&&Math.Abs(x)<=100000)&&p.rotation.All(x=>float.IsFinite(x)&&Math.Abs(x)<=1.01)&&Math.Abs(p.rotation.Sum(x=>x*x)-1)<.11;
+ static bool ValidPose(Pose? p)=>p!=null&&MultiplayerProtocol.MultiplayerQuality.ValidPose(p.position,p.rotation,p.seq,p.tick);
  static void MpRows(){
    // Standalone playtest controls are implemented in PortAdapter.
  }
@@ -109,9 +109,10 @@ public sealed partial class MenuPlugin {
    if(r.RootElement.GetProperty("type").GetString()!="snapshot"){string reason=r.RootElement.TryGetProperty("message",out var m)&&m.ValueKind==JsonValueKind.String?new string((m.GetString()??"").Where(c=>!char.IsControl(c)).Take(100).ToArray()):"unexpected response";throw new IOException("Relay: "+reason);}
    // Decode before the latest-state handoff; the main thread may skip frames.
    using var decoded=reader.ManifestDecoder==null?null:JsonDocument.Parse(reader.ManifestDecoder.Decode(r.RootElement.GetRawText()));
-   var list=(decoded??r).RootElement.GetProperty("players").Deserialize<Peer[]>()??Array.Empty<Peer>();
+   var list=MultiplayerProtocol.MultiplayerQuality.ReadPeers<Peer>((decoded??r).RootElement,
+     p=>p.id,p=>p.name!=null&&MpValidName(p.name)&&ValidPose(p.pose));
    double received=MpClock;foreach(var peer in list)peer.received=received;
-   lock(mpLock)mpPeers=list.Where(p=>ValidPose(p.pose)&&p.id!=null&&p.id.Length==12&&p.id.All(Uri.IsHexDigit)&&p.name!=null&&MpValidName(p.name)).Take(7).ToArray();
+   lock(mpLock){ct.ThrowIfCancellationRequested();mpPeers=list;}
  }
  static async Task MpPipeline(Stream ssl,MpReader reader,CancellationToken ct,bool push=false,bool independent=false,bool rigidCapable=false,bool extendedRig=false){
    using var linked=CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -134,7 +135,19 @@ public sealed partial class MenuPlugin {
    finally{linked.Cancel();try{await Task.WhenAll(write,read);}catch(OperationCanceledException){}}
  }
  static async Task MpConnect(CancellationToken ct,string? expected){
-   string stage="configuration";
+   string? map=portMapHash;
+   for(int attempt=0;!ct.IsCancellationRequested;attempt++){
+     if(map==null||map!=portMapHash)return;
+     bool retry=await MpConnectOnce(ct,expected??map);
+     if(!retry||!visualOptions.auto_reconnect||ct.IsCancellationRequested||map!=portMapHash||attempt>=3)return;
+     lock(mpLock){if(ct.IsCancellationRequested)return;mpStatus="Reconnecting ("+(attempt+1)+"/3)";}
+     L.LogInfo("MP_RECONNECT attempt="+(attempt+1));
+     try{await Task.Delay(MultiplayerProtocol.MultiplayerQuality.RetryDelayMs(attempt),ct);}
+     catch(OperationCanceledException){return;}
+   }
+ }
+ static async Task<bool> MpConnectOnce(CancellationToken ct,string? expected){
+   string stage="configuration";bool retry=false;
    try{
      var port=portSettings??throw new IOException("Missing playtest endpoint");
      var endpoint=new MultiplayerProtocol.RelayEndpoint(port.host,port.port,port.pin_sha256,true);
@@ -167,22 +180,24 @@ public sealed partial class MenuPlugin {
          if(sid!=null&&sid.Length==12&&sid.All(Uri.IsHexDigit)&&key!=null&&key.Length==48&&key.All(Uri.IsHexDigit))lock(mpLock)mpClothSession=new ClothSession(token,sid,key,ct,endpoint);
        }
      }
-     stage="sync";lock(mpLock){mpStatus="Connected";mpConnectedHash=hash;}
+     stage="sync";lock(mpLock){ct.ThrowIfCancellationRequested();mpStatus="Connected";mpConnectedHash=hash;}
      L.LogInfo("MP_CONNECTED");
      if(push||pipeline){L.LogInfo(push?"MP_PUSH_SYNC_30HZ":"MP_PIPELINED_SYNC");await MpPipeline(ssl,reader,ct,push,independent,mpRigidCapable,extendedRig);}
      else while(!ct.IsCancellationRequested){
        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(5000);
        await MpTransmit(ssl,visual,deadline.Token);await MpReceiveSnapshot(reader,deadline.Token);await Task.Delay(65,ct);
      }
-    }catch(OperationCanceledException){if(!ct.IsCancellationRequested){L.LogWarning("JMS-MP-01 MP_TIMEOUT stage="+stage+"; retry or export diagnostics");lock(mpLock)mpStatus="JMS-MP-01 Timeout / "+stage+" - retry";}}
+    }catch(OperationCanceledException){if(!ct.IsCancellationRequested){retry=MultiplayerProtocol.MultiplayerQuality.CanRetry(stage);L.LogWarning("JMS-MP-01 MP_TIMEOUT stage="+stage+"; retry or export diagnostics");lock(mpLock)mpStatus="JMS-MP-01 Timeout / "+stage+" - retry";}}
    catch(Exception e){
+     retry=!ct.IsCancellationRequested&&MultiplayerProtocol.MultiplayerQuality.CanRetry(stage)&&(e is IOException||e is SocketException||e is JsonException||e is InvalidDataException);
      string code=stage=="tls"?"JMS-MP-02":stage=="join"?"JMS-MP-03":stage=="configuration"?"JMS-MP-04":"JMS-MP-05";
      // Export diagnostics redacts local paths and credentials. Avoid printing
      // network payloads or session keys; exception details only.
      L.LogWarning(code+" MP_CONNECTION_ERROR stage="+stage+" type="+e.GetType().Name+" detail="+e.Message+" stack="+e.StackTrace);
-     lock(mpLock)mpStatus=code+" Failed / "+stage+" - export diagnostics";
+     lock(mpLock)if(!ct.IsCancellationRequested)mpStatus=code+" Failed / "+stage+" - export diagnostics";
    }
    finally{lock(mpLock){mpSportCapable=false;mpRigidCapable=false;mpClothSession=null;mpConnectedHash=null;mpPeers=Array.Empty<Peer>();if(mpStatus=="Connected"||mpStatus=="Connecting")mpStatus="Disconnected";}L.LogInfo("MP_DISCONNECTED");}
+   return retry;
  }
  static double mpPerfNext;
  static void MpPerf(string stage,double began){

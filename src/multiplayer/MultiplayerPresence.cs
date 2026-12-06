@@ -31,8 +31,9 @@ public sealed partial class MenuPlugin {
    }
    public void Push(Peer peer){
      if(ReferenceEquals(last,peer))return;
-     var previousPeer=last;last=peer;
-     if(peer.pose!.seq.HasValue&&previousPeer?.pose?.seq is long priorSeq&&peer.pose.seq.Value<=priorSeq)return;
+     var previousPeer=last;
+     if(!MultiplayerProtocol.MultiplayerQuality.IsNewer(peer.pose!.seq,previousPeer?.pose?.seq))return;
+     last=peer;
      double arrival=peer.received,sampleTime=arrival;
      // Clock offset is estimated from the minimum recent transit, not clock synchronization.
      if(peer.pose.tick is long tick&&tick>=0){
@@ -157,6 +158,15 @@ public sealed partial class MenuPlugin {
    if(Press(0x20))Append(' ');if(Press(0xBD))Append(shift?'_':'-');
    if(changed)Refresh();
    return true;
+ }
+ // Main-thread UI adapter: immutable text for the integrator's Players page.
+ static string QualityPlayerStatus(Peer peer){
+   var outfit=ParseOutfit(peer.pose?.native_outfit);
+   if(outfit==null)return "Outfit manifest unavailable";
+   if(outfit.mods.Length==0)return "No declared mod dependencies";
+   var missing=outfit.mods.Where(id=>!RegistryHasMod(id)).ToArray();
+   if(missing.Length==0)return "Declared mods present ("+outfit.mods.Length+")";
+   int id=missing[0];return missing.Length+"/"+outfit.mods.Length+" missing; #"+id+" "+PortModStatus(id);
  }
  static Vector3 mpTeleportTarget;
  static float mpTeleportVerify; static RagdollSpawner? mpTeleportSpawner; static float mpTeleportRespawnAt;
