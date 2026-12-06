@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net6.0</TargetFramework><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><AssemblyName>JibbersPlaytestSkybox</AssemblyName></PropertyGroup><ItemGroup>
+<Reference Include="BepInEx.Core"><HintPath>$(BepInExPath)/core/BepInEx.Core.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="BepInEx.Unity.IL2CPP"><HintPath>$(BepInExPath)/core/BepInEx.Unity.IL2CPP.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="Il2CppInterop.Runtime"><HintPath>$(BepInExPath)/core/Il2CppInterop.Runtime.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="Il2Cppmscorlib"><HintPath>$(BepInExPath)/interop/Il2Cppmscorlib.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="UnityEngine.CoreModule"><HintPath>$(BepInExPath)/interop/UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="UnityEngine.UI"><HintPath>$(BepInExPath)/interop/UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="UnityEngine.UIModule"><HintPath>$(BepInExPath)/interop/UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(BepInExPath)/interop/UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(BepInExPath)/interop/UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="0Harmony"><HintPath>$(BepInExPath)/core/0Harmony.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="Assembly-CSharp"><HintPath>$(BepInExPath)/interop/Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="Unity.RenderPipelines.Core.Runtime"><HintPath>$(BepInExPath)/interop/Unity.RenderPipelines.Core.Runtime.dll</HintPath><Private>false</Private></Reference>
+<Reference Include="Unity.RenderPipelines.Universal.Runtime"><HintPath>$(BepInExPath)/interop/Unity.RenderPipelines.Universal.Runtime.dll</HintPath><Private>false</Private></Reference>
+<Compile Include="SkyCatalog.cs"/><Compile Include="VisualFilters.cs"/><Compile Include="PotatoMode.cs"/><Compile Include="GraphicsOverrides.cs"/><Compile Include="SkyPlugin.cs"/><Compile Include="SkyStudio.cs"/><EmbeddedResource Include="SkyUI/*.png"><LogicalName>JibbersSkyUI.%(Filename).png</LogicalName></EmbeddedResource><EmbeddedResource Include="SkyPresets/*.jpg"><LogicalName>JibbersSky.%(Filename).jpg</LogicalName></EmbeddedResource>
+</ItemGroup></Project>

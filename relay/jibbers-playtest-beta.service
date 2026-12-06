@@ -1,0 +1,19 @@
+[Unit]
+Description=Jibbers open Playtest multiplayer beta
+After=network-online.target
+
+
+[Service]
+Type=simple
+WorkingDirectory=%h/jibbers-playtest-beta
+ExecStart=/usr/bin/python3 -u %h/jibbers-playtest-beta/serve_beta.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+MemoryMax=512M
+TasksMax=32
+
+[Install]
+WantedBy=default.target
