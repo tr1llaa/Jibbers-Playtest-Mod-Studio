@@ -8,6 +8,7 @@ internal sealed class GraphicsOverrides {
     internal void Apply<T>(string key, Func<bool> alive, Func<T> read, Action<T> write, Func<T,T> limit) {
         var current = read();
         var target = limit(current);
+        if (EqualityComparer<T>.Default.Equals(current,target) && !entries.ContainsKey(key)) return;
         if (!entries.ContainsKey(key)) entries.Add(key, new Entry(alive, () => {
             if (!EqualityComparer<T>.Default.Equals(read(), current)) write(current);
             if (!EqualityComparer<T>.Default.Equals(read(), current)) throw new InvalidOperationException("Restore readback mismatch");
@@ -16,7 +17,9 @@ internal sealed class GraphicsOverrides {
         if (!EqualityComparer<T>.Default.Equals(read(),target)) throw new InvalidOperationException("Apply readback mismatch");
     }
     internal void Prune() {
-        foreach (var pair in entries.ToArray()) if (!pair.Value.Alive()) entries.Remove(pair.Key);
+        foreach (var pair in entries.ToArray()) {
+            try { if (!pair.Value.Alive()) entries.Remove(pair.Key); } catch { /* retry on restore */ }
+        }
     }
     internal void Restore(Action<string,Exception> failure) {
         foreach (var pair in entries.Reverse().ToArray()) {
