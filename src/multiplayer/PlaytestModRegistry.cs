@@ -52,13 +52,18 @@ public sealed partial class MenuPlugin {
  static string? SafeLocalConfig(string? path){
   if(path==null||!portFileOwners.ContainsKey(path))return null;
   var full=Path.GetFullPath(Path.Combine(PortAssetRoot,path));
-  if(!full.StartsWith(Path.GetFullPath(PortAssetRoot)+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||!File.Exists(full)||(File.GetAttributes(full)&FileAttributes.ReparsePoint)!=0)return null;
+  var root=Path.GetFullPath(PortAssetRoot);
+  if(!full.StartsWith(root+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)||!File.Exists(full))return null;
+  try{
+   for(string? cursor=full;cursor!=null&&!string.Equals(cursor,root,StringComparison.OrdinalIgnoreCase);cursor=Path.GetDirectoryName(cursor))
+    if((File.GetAttributes(cursor)&FileAttributes.ReparsePoint)!=0)return null;
+  }catch(IOException){return null;}catch(UnauthorizedAccessException){return null;}
   return full;
  }
  static Texture2D? ReadRemoteSkin(string config){
   try{
    var dir=Path.GetDirectoryName(config)!;
-   var path=Path.Combine(dir,"base.png");if(!File.Exists(path))return null;
+   var path=Path.Combine(dir,"base.png");if(!File.Exists(path)||(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return null;
    if(portOwnedTextures.TryGetValue(path,out var tex)&&tex!=null)return tex;
    if(portOwnedTextures.Count>=16||new FileInfo(path).Length>24*1024*1024)return null;
    using(var fs=File.OpenRead(path)){
