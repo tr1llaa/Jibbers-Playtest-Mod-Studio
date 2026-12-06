@@ -8,54 +8,55 @@ internal static class Program
     [STAThread] static int Main(string[] args) {
         if(args.Length==1 && args[0]=="--probe") { try { _=Release.PublicKey(); _=Steam.Detect().ToArray(); return 0; } catch { return 1; } }
         ApplicationConfiguration.Initialize();
+        if(args.Length==2 && args[0]=="--preview") { using var form=new LauncherForm(); form.Preview(args[1]); return 0; }
         Application.Run(new LauncherForm()); return 0;
     }
 }
-internal sealed class LauncherForm : Form
+internal sealed partial class LauncherForm : Form
 {
     readonly TextBox game=new(){Dock=DockStyle.Fill,ReadOnly=true};
-    readonly ComboBox channel=new(){DropDownStyle=ComboBoxStyle.DropDownList,Dock=DockStyle.Fill};
+    readonly StudioCombo channel=new();
     readonly TextBox player=new(){Dock=DockStyle.Fill,Text="Friend",MaxLength=24};
-    readonly Label status=new(){Dock=DockStyle.Fill,AutoSize=false,ForeColor=Color.WhiteSmoke};
-    readonly FlowLayoutPanel actions=new(){Dock=DockStyle.Fill,WrapContents=true,AutoScroll=true};
+    readonly Label status=new StudioStatus();
+
     readonly List<Button> buttons=new();
-    bool busy;
+    bool busy, previewMode;
     internal LauncherForm() {
         Text="Jibbers Playtest Mod Studio • Launcher 0.1.0";
-        MinimumSize=new(680,420); Size=new(760,500); StartPosition=FormStartPosition.CenterScreen;
-        BackColor=Color.FromArgb(20,25,36); ForeColor=Color.White; Font=new("Segoe UI",11);
-        var grid=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(24),ColumnCount=2,RowCount=7};
-        grid.ColumnStyles.Add(new(SizeType.Absolute,135)); grid.ColumnStyles.Add(new(SizeType.Percent,100));
-        foreach(var h in new[]{65,42,42,42,85,80}) grid.RowStyles.Add(new(SizeType.Absolute,h));
-        grid.RowStyles.Add(new(SizeType.Percent,100));
-        var heading=new Label{Text="JIBBERS  /  PLAYTEST MOD STUDIO",Font=new("Segoe UI",18,FontStyle.Bold),Dock=DockStyle.Fill};
-        grid.Controls.Add(heading,0,0); grid.SetColumnSpan(heading,2);
-        grid.Controls.Add(new Label{Text="Steam install",Dock=DockStyle.Fill},0,1);
-        var pathBox=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2};
-        pathBox.ColumnStyles.Add(new(SizeType.Percent,100)); pathBox.ColumnStyles.Add(new(SizeType.Absolute,90));
-        pathBox.Controls.Add(game,0,0); var browse=new Button{Text="Browse",Dock=DockStyle.Fill,ForeColor=Color.Black};
+        AutoScaleMode=AutoScaleMode.Dpi; StartPosition=FormStartPosition.CenterScreen;
+        ClientSize=new(1120,665); MinimumSize=new(1050,650); MaximizeBox=true;
+        BackColor=StudioTheme.C(5,15,25); ForeColor=StudioTheme.Ink; Font=new("Segoe UI",11);
+        SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.ResizeRedraw|ControlStyles.UserPaint,true);
+        game.BorderStyle=BorderStyle.None;game.Dock=DockStyle.None;game.AccessibleName="Steam installation path";
+        player.BorderStyle=BorderStyle.None;player.Dock=DockStyle.None;player.AccessibleName="New player name";
+        channel.Dock=DockStyle.None;channel.AccessibleName="Release channel";
+        channel.Items.AddRange(new object[]{"stable","beta"}); channel.SelectedIndex=0;
+        pathField=new StudioField(game);channelField=new StudioField(channel);playerField=new StudioField(player);
+        Place(pathField,300,136,640,43);Place(channelField,300,190,775,43);Place(playerField,300,244,775,43);
+        var browse=new StudioButton("Browse","folder");browse.AccessibleName="Browse Steam installation";
         browse.Click+=(_,_)=>{using var d=new FolderBrowserDialog(); if(d.ShowDialog()==DialogResult.OK){game.Text=d.SelectedPath;RefreshStatus();}};
-        pathBox.Controls.Add(browse,1,0); buttons.Add(browse); grid.Controls.Add(pathBox,1,1);
-        grid.Controls.Add(new Label{Text="Release channel",Dock=DockStyle.Fill},0,2);
-        channel.Items.AddRange(new object[]{"stable","beta"}); channel.SelectedIndex=0; grid.Controls.Add(channel,1,2);
-        grid.Controls.Add(new Label{Text="New player name",Dock=DockStyle.Fill},0,3); grid.Controls.Add(player,1,3);
-        grid.Controls.Add(actions,0,4); grid.SetColumnSpan(actions,2);
+        buttons.Add(browse);Place(browse,952,136,123,43);
         Add("Install / update / repair",async()=>{
             var root=Root(); var current=Installed(root);
             if(current!=null && current.Channel!=channel.Text &&
                 MessageBox.Show("Switch installed channel from "+current.Channel+" to "+channel.Text+"?",Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
             await Release.Apply(root,channel.Text,player.Text,CancellationToken.None);
-        });
-        Add("Play via Steam",()=>{ Steam.Launch(Root()); return Task.CompletedTask; });
-        Add("Rollback",()=>Change(t=>t.Rollback(),"Restore the previous installed version?"));
-        Add("Uninstall",()=>Change(t=>t.Uninstall(),"Restore the pre-launcher installation? Settings and unrelated mods will be kept."));
-        Add("Export diagnostics",Export);
-        grid.Controls.Add(status,0,5); grid.SetColumnSpan(status,2);
-        var note=new Label{Text="Unofficial Playtest tools • Steam authentication required.\nClose the game before updating. First launch generates interop locally.",Dock=DockStyle.Fill,ForeColor=Color.LightSteelBlue};
-        grid.Controls.Add(note,0,6); grid.SetColumnSpan(note,2); Controls.Add(grid);
+        },"download",45,284,true);
+        Add("Play via Steam",()=>{ Steam.Launch(Root()); return Task.CompletedTask; },"play",342,188);
+        Add("Rollback",()=>Change(t=>t.Rollback(),"Restore the previous installed version?"),"rollback",543,143);
+        Add("Uninstall",()=>Change(t=>t.Uninstall(),"Restore the pre-launcher installation? Settings and unrelated mods will be kept."),"trash",699,143);
+        Add("Export diagnostics",Export,"file",855,220);
+        status.AccessibleName="Launcher status";Place(status,216,408,837,108);
         FormClosing+=(_,e)=>{if(busy){e.Cancel=true;MessageBox.Show("An operation is in progress.");}};
-        Shown+=async(_,_)=>{try{game.Text=Steam.Detect().FirstOrDefault()??"";}catch(Exception){} RefreshStatus(); await AutoUpdate();};
+        Shown+=async(_,_)=>{try{game.Text=Steam.Detect().FirstOrDefault()??"";}catch(Exception){} RefreshStatus(); if(!previewMode)await AutoUpdate();};
     }
+    internal void Preview(string filename){
+        previewMode=true;Show();Application.DoEvents();Refresh();
+        using var bitmap=new Bitmap(Width,Height);
+        DrawToBitmap(bitmap,new Rectangle(Point.Empty,Size));bitmap.Save(filename,System.Drawing.Imaging.ImageFormat.Png);
+        Close();
+    }
+
     string Root()=>Steam.Validate(game.Text);
     async Task AutoUpdate() {
         // Existing managed installations opt into updates on their installed channel.
@@ -74,9 +75,8 @@ internal sealed class LauncherForm : Form
         } catch(Exception) { RefreshStatus(); status.Text+="\nAutomatic update skipped or unavailable; use repair to retry."; }
         finally {busy=false;foreach(var b in buttons)b.Enabled=true;channel.Enabled=true;player.Enabled=true;}
     }
-    void Add(string text,Func<Task> operation) {
-        var b=new Button{Text=text,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(43,60,86),ForeColor=Color.White};
-        buttons.Add(b); actions.Controls.Add(b);
+    void Add(string text,Func<Task> operation,string glyph,int x,int width,bool primary=false) {
+        var b=new StudioButton(text,glyph,primary); buttons.Add(b); Place(b,x,316,width,53);
         b.Click+=async(_,_)=>{
             if(busy)return;
             busy=true; foreach(var control in buttons)control.Enabled=false; channel.Enabled=false;player.Enabled=false;
