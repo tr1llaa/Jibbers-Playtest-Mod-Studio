@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "channel": "beta",
+  "appId": "4397910",
+  "buildId": "26701377",
+  "version": "0.2.3",
+  "sequence": 1,
+  "allowBaselineInterop": false,
+  "allowFreshBootstrap": false,
+  "loaderSha256": "5B63D7D0E92A2448CCD13B738FF95FF1CC1026C6D718555D4DF8E6C824953AC4",
+  "plugins": {
+    "BepInEx/plugins/JibbersPlaytestDemoPort.dll": "INTEGRATOR_MUST_REPLACE",
+    "BepInEx/plugins/JibbersPlaytestSkybox.dll": "INTEGRATOR_MUST_REPLACE"
+  }
+}
