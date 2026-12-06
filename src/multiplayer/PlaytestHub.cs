@@ -72,7 +72,7 @@ public sealed partial class MenuPlugin {
  static IReadOnlyList<PlaytestHubBridge.Row> HubData(string status,Peer[] peers){
   bool busy=mpTask!=null&&!mpTask.IsCompleted;
   if(hubPage=="Sessions")return mpRooms.Select(r=>new PlaytestHubBridge.Row(r.map_name,r.players+"/"+r.capacity+(r.players>=r.capacity?"  FULL":r.map==portMapHash?(busy?"  CONNECTED / BUSY":"  JOIN"):"  LOAD MAP FIRST"),!busy&&r.players<r.capacity&&r.map==portMapHash?()=>BrowserJoin(r):null)).ToArray();
-  try{var rows=PlaytestHubBridge.Read(hubPage);if(rows!=null)return rows.Where(r=>r!=null).Take(100).ToArray();}
+  try{var rows=PlaytestHubBridge.Read(hubPage);if(rows!=null)return rows.Where(r=>r!=null).Take(100).ToArray();var integrated=IntegrationRows(hubPage,peers);if(integrated!=null)return integrated;}
   catch(Exception e){L.LogWarning("PT_HUB_PROVIDER "+hubPage+" "+e.GetType().Name);return new[]{new PlaytestHubBridge.Row("Provider unavailable","Try again later.")};}
   return hubPage switch{
    "Players"=>peers.Select(x=>new PlaytestHubBridge.Row(x.name,"In session")).ToArray(),

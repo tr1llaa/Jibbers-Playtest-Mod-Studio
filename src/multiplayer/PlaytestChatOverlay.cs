@@ -6,17 +6,19 @@ using Object=UnityEngine.Object;
 [BepInPlugin("local.jibbers.playtest.textchat","Jibbers Community Text Chat","0.1.0")]
 [BepInDependency("local.jibbers.playtest.demoport")]
 public sealed class PlaytestChatPlugin : BasePlugin {
+ internal static bool OverlayAvailable {get;set;}
  PlaytestChatOverlay? overlay;
  PlaytestChatProbe? probe;
  public override void Load(){
   bool enabled=Config.Bind("Chat","Enabled",false,"Enable community-only fallback chat (F10). Requires chat-enabled relay.").Value;
   bool observe=Config.Bind("Chat","ProbeNative",false,"Coordinated test only: log native chat method names, never content. Does not intercept.").Value;
-  if(enabled)try{overlay=AddComponent<PlaytestChatOverlay>();Log.LogInfo("PLAYTEST_CHAT_FALLBACK_READY F10");}
+  if(enabled)try{overlay=AddComponent<PlaytestChatOverlay>();OverlayAvailable=overlay!=null;Log.LogInfo("PLAYTEST_CHAT_FALLBACK_READY F10");}
   catch(Exception ex){Log.LogWarning("PLAYTEST_CHAT_OVERLAY_UNAVAILABLE "+ex.GetType().Name);}
   if(observe)try{probe=new PlaytestChatProbe(Log);probe.Start();}
   catch(Exception ex){probe?.Stop();Log.LogWarning("PLAYTEST_CHAT_PROBE_FAILED "+ex.GetType().Name);}
  }
  public override bool Unload(){
+  OverlayAvailable=false;
   if(overlay!=null)Object.Destroy(overlay);
   probe?.Stop();MenuPlugin.ChatReset();return true;
  }
@@ -47,7 +49,7 @@ public sealed class PlaytestChatOverlay : MonoBehaviour {
     visible=false;focus=false;draft="";return;
    }
    if(toggle){visible=!visible;focus=visible;if(!visible)draft="";}
-  }catch(Exception ex){visible=false;MenuPlugin.ChatReset();MenuPlugin.L.LogWarning("PLAYTEST_CHAT_TICK_FAILED "+ex.GetType().Name);enabled=false;}
+  }catch(Exception ex){visible=false;MenuPlugin.ChatReset();MenuPlugin.L.LogWarning("PLAYTEST_CHAT_TICK_FAILED "+ex.GetType().Name);PlaytestChatPlugin.OverlayAvailable=false;enabled=false;}
  }
  public void OnGUI(){
   try{
@@ -76,7 +78,7 @@ public sealed class PlaytestChatOverlay : MonoBehaviour {
    if(focus){GUI.FocusControl(Field);focus=false;}
    bool click=GUI.Button(new Rect(x+width-88,y+height-46,76,32),"Send");
    if(enter||click){if(MenuPlugin.ChatQueue(draft))draft="";focus=true;}
-  }catch(Exception ex){visible=false;MenuPlugin.ChatReset();MenuPlugin.L.LogWarning("PLAYTEST_CHAT_GUI_FAILED "+ex.GetType().Name);enabled=false;}
+  }catch(Exception ex){visible=false;MenuPlugin.ChatReset();MenuPlugin.L.LogWarning("PLAYTEST_CHAT_GUI_FAILED "+ex.GetType().Name);PlaytestChatPlugin.OverlayAvailable=false;enabled=false;}
  }
- public void OnDestroy(){MenuPlugin.ChatReset();}
+ public void OnDestroy(){PlaytestChatPlugin.OverlayAvailable=false;MenuPlugin.ChatReset();}
 }
