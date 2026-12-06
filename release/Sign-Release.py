@@ -40,7 +40,7 @@ def key_for(root):
     key_dir.mkdir(exist_ok=True)
     path = key_dir / "rsa3072.dpapi"
     public_path = root / "launcher" / "ReleasePublicKey.txt"
-    expected = public_path.read_bytes().strip()
+    expected = public_path.read_bytes().replace(b"\r\n", b"\n").strip()
     if path.exists():
         key = serialization.load_der_private_key(dpapi(path.read_bytes(), True), password=None)
     else:

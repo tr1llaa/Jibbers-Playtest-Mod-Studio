@@ -11,7 +11,7 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using Object=UnityEngine.Object;
-[BepInPlugin("local.jibbers.playtest.demoport","Jibbers Playtest Multiplayer","0.3.0")]
+[BepInPlugin("local.jibbers.playtest.demoport","Jibbers Playtest Multiplayer","0.3.1")]
 public sealed partial class MenuPlugin : BasePlugin {
  internal static ManualLogSource L=null!;
  Harmony? harmony;

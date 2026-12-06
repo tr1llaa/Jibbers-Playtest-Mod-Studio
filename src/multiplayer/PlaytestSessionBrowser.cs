@@ -159,7 +159,7 @@ public sealed partial class MenuPlugin {
    if(browserFetch?.IsCompleted==true){
     var t=browserFetch;browserFetch=null;
     if(t.IsCompletedSuccessfully){mpRooms=t.Result;browserHint=mpRooms.Length==0?"No active rooms. Join this map to start one.":"Select an active room on the current map.";L.LogInfo("PT_PORT_BROWSER_ROOMS count="+mpRooms.Length);}
-    else{mpRooms=Array.Empty<MpRoom>();browserHint="Unable to fetch sessions. Check the beta endpoint and internet connection.";}
+    else{mpRooms=Array.Empty<MpRoom>();browserHint="Unable to fetch sessions. Check the beta endpoint and internet connection.";if(t.IsFaulted)L.LogWarning("PT_PORT_BROWSER_FETCH_FAILED type="+t.Exception?.GetBaseException().GetType().Name);}
    }
    if(!browserTickLogged){browserTickLogged=true;L.LogInfo("PT_PORT_BROWSER_TICK");}
    if(!BrowserFocus()){if(browserOpen)CloseBrowser();hubForeground=false;return;}

@@ -21,7 +21,7 @@ public sealed partial class MenuPlugin {
    if(!PortValidEndpoint(settings))throw new IOException("Invalid beta endpoint");
    if(settings.host=="45.151.153.75"&&settings.port==47650)return new PortAuth("",settings.name,DateTime.UtcNow.AddHours(1));
    using var tcp=new TcpClient();await tcp.ConnectAsync(settings.host,settings.port,ct);
-   using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,settings.pin_sha256.ToUpperInvariant()));
+   using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,settings.host,settings.pin_sha256.ToUpperInvariant()));
    await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions{TargetHost=settings.host,EnabledSslProtocols=SslProtocols.Tls12|SslProtocols.Tls13},ct);
    await MpSend(ssl,new{type="community-enroll",version=1,invite=settings.invite},ct);
    using var reply=await new MpReader(ssl).Read(ct);
@@ -35,7 +35,7 @@ public sealed partial class MenuPlugin {
   using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(12));
   var auth=await EnsurePortAuth(settings,timeout.Token);
   using var tcp=new TcpClient();await tcp.ConnectAsync(settings.host,settings.port,timeout.Token);
-  using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,settings.pin_sha256.ToUpperInvariant()));
+  using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,settings.host,settings.pin_sha256.ToUpperInvariant()));
   await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions{TargetHost=settings.host,EnabledSslProtocols=SslProtocols.Tls12|SslProtocols.Tls13},timeout.Token);
   await MpSend(ssl,new{type="sessions",version=1,token=auth.Token},timeout.Token);
   using var reply=await new MpReader(ssl).Read(timeout.Token);

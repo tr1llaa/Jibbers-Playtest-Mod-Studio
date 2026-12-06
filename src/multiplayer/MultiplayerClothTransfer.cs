@@ -29,7 +29,7 @@ public sealed partial class MenuPlugin {
    using var deadline=CancellationTokenSource.CreateLinkedTokenSource(session.ct);deadline.CancelAfter(20000);
    var ct=deadline.Token;
    using var tcp=new TcpClient();await tcp.ConnectAsync(session.endpoint.Host,session.endpoint.Port,ct);tcp.NoDelay=true;
-   using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,session.endpoint.Pin));
+   using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,session.endpoint.Host,session.endpoint.Pin));
    await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions{TargetHost=session.endpoint.Host,EnabledSslProtocols=SslProtocols.Tls12|SslProtocols.Tls13},ct);
    return await work(ssl,ct);
  }

@@ -78,7 +78,7 @@ public sealed partial class MenuPlugin {
    "Players"=>peers.Select(x=>new PlaytestHubBridge.Row(x.name,"In session")).ToArray(),
    "Graphics"=>new[]{new PlaytestHubBridge.Row("Sky Studio","Close hub; press F8"),new PlaytestHubBridge.Row("Graphics bridge","Awaiting integration")},
    "Performance"=>new[]{new PlaytestHubBridge.Row("Other-player detail","Use Settings"),new PlaytestHubBridge.Row("Potato Mode / filters","Close hub; press F8")},
-   "Diagnostics"=>new[]{new PlaytestHubBridge.Row("Connection",status),new PlaytestHubBridge.Row("Map",portMapName??"Loading"),new PlaytestHubBridge.Row("Remote players",peers.Length.ToString()),new PlaytestHubBridge.Row("Resolution",Screen.width+" x "+Screen.height),new PlaytestHubBridge.Row("Client version","0.3.0")},
+   "Diagnostics"=>new[]{new PlaytestHubBridge.Row("Connection",status),new PlaytestHubBridge.Row("Map",portMapName??"Loading"),new PlaytestHubBridge.Row("Remote players",peers.Length.ToString()),new PlaytestHubBridge.Row("Resolution",Screen.width+" x "+Screen.height),new PlaytestHubBridge.Row("Client version","0.3.1")},
    _=>Array.Empty<PlaytestHubBridge.Row>()
   };
  }

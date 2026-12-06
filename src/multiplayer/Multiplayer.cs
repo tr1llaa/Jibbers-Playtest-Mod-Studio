@@ -64,10 +64,11 @@ public sealed partial class MenuPlugin {
    foreach(var go in mpMarkers.Values)if(go!=null)MpDestroyVisual(go);
    mpMarkers.Clear();ClearStockSources();ClearPortOutfitAssets();ClearPortDownloads();MpClearTracks();mpTextureCache.Trim(true);mpClothMeshCache.Trim(true);
  }
- static bool MpVerify(X509Certificate? cert,SslPolicyErrors errors,string expectedPin){
-   if(cert==null||(errors&(SslPolicyErrors.RemoteCertificateNameMismatch|SslPolicyErrors.RemoteCertificateNotAvailable))!=0)return false;
-   using var c=new X509Certificate2(cert);
-   return DateTime.UtcNow>=c.NotBefore.ToUniversalTime()&&DateTime.UtcNow<=c.NotAfter.ToUniversalTime()&&Convert.ToHexString(SHA256.HashData(c.RawData))==expectedPin;
+ static bool MpVerify(X509Certificate? cert,SslPolicyErrors errors,string host,string expectedPin){
+   bool ok=MultiplayerProtocol.RelayCertificate.Verify(cert,errors,host,expectedPin,DateTime.UtcNow,out string reason);
+   if(!ok)L.LogWarning("MP_TLS_CERT_REJECT reason="+reason+" policy="+errors);
+   else if((errors&SslPolicyErrors.RemoteCertificateNameMismatch)!=0)L.LogInfo("MP_TLS_IP_SAN_VERIFIED");
+   return ok;
  }
  static async Task MpSend(Stream s,object value,CancellationToken ct){
    byte[] b=Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(value)+"\n");
@@ -156,7 +157,7 @@ public sealed partial class MenuPlugin {
      string id=portMapId??"stock";string mapName=portMapName??"Playtest map";
      if(expected!=null&&hash!=expected)throw new IOException("Selected map differs");
      stage="tcp";L.LogInfo("MP_TCP_BEGIN");using var tcp=new TcpClient();using var connectDeadline=CancellationTokenSource.CreateLinkedTokenSource(ct);connectDeadline.CancelAfter(8000);await tcp.ConnectAsync(endpoint.Host,endpoint.Port,connectDeadline.Token);tcp.NoDelay=true;
-     stage="tls";L.LogInfo("MP_TCP_OK");using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,endpoint.Pin));
+     stage="tls";L.LogInfo("MP_TCP_OK");using var ssl=new SslStream(tcp.GetStream(),false,(_,cert,_,errors)=>MpVerify(cert,errors,endpoint.Host,endpoint.Pin));
      await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions{TargetHost=endpoint.Host,EnabledSslProtocols=SslProtocols.Tls12|SslProtocols.Tls13},connectDeadline.Token);
      stage="enroll";L.LogInfo("MP_TLS_OK");
      var auth=await EnsurePortAuth(port,connectDeadline.Token);token=auth.Token;portName=auth.Name;

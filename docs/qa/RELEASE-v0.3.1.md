@@ -1,0 +1,5 @@
+# v0.3.1 - Proton multiplayer TLS hotfix
+
+Existing beta launchers now receive a client-only TLS compatibility fix. The Arch tester connected successfully with native Python/OpenSSL but the in-game .NET TLS callback rejected the server certificate. The exact callback flag on that machine has not been captured. The new validator independently checks the exact DER IP SAN, SHA256 fingerprint and certificate validity period, replacing platform-specific IP-name matching. Missing/invalid certificate, mismatched IP, wrong pin and invalid validity are rejected. Applies to listing sessions, enrollment, multiplayer and asset transfers. Sanitized TLS rejection reasons are logged.
+
+14 targeted checks pass, including the real server session-list request and simulated Wine name mismatch using the real certificate. Actual Arch runtime retest pending. Both launchers verify signed sequence 2; graphics DLL unchanged. No chat/voice, fresh loader bootstrap or server changes. Signer now normalizes checkout CRLF in the same PEM public key; trust root unchanged. Previous release files retained locally.
